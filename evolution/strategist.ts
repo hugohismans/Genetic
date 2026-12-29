@@ -25,8 +25,9 @@ const KEEP = [0, 0, 0, 0, 0.8, 0.8, 0.8, 0.8];
 const MEMORY = KEEP.length;
 export const STRATEGY_SIZES = [SENSES + MEMORY, 24, 2 + MEMORY] as const;
 
-/** Virage le plus fort qu'on puisse demander d'un coup : au-delà, les jambes s'emmêlent. */
-const MAX_TURN = 90 * DEGREE;
+/** Le cap se corrige au plus de `STEER` par décision, et ne s'éloigne jamais du corps de plus de `LEAD` : au-delà, les jambes s'emmêlent. */
+const STEER = 30 * DEGREE;
+const LEAD = 80 * DEGREE;
 const TOP_SPEED = 0.9;
 
 /** Ce que le cerveau de la stratégie a besoin de savoir d'un corps. */
@@ -50,6 +51,8 @@ export class Strategist {
   private readonly mirrored = new Float32Array(STRATEGY_SIZES[0]);
   private readonly memory = new Float32Array(MEMORY);
   private readonly mirroredMemory = new Float32Array(MEMORY);
+  /** Cap tenu d'une décision à l'autre. Repartir du regard, qui se balance, ferait zigzaguer. */
+  private course: number | undefined;
   private readonly ray: V3 = { x: 0, y: 0, z: 0 };
 
   constructor(weights: Float32Array) {
@@ -70,7 +73,9 @@ export class Strategist {
     const [turnM, speedM] = this.think(this.mirrored, this.mirroredMemory);
     const [turn, speed] = this.think(this.input, this.memory);
     const heading = headingFrom(self.gaze);
-    command.heading = heading + 0.5 * (turn - turnM) * MAX_TURN;
+    const lead = (this.course ?? heading) + 0.5 * (turn - turnM) * STEER - heading;
+    this.course = heading + Math.max(-LEAD, Math.min(LEAD, Math.atan2(Math.sin(lead), Math.cos(lead))));
+    command.heading = this.course;
     const pace = (0.5 * (speed + speedM) + 1) / 2;
     command.speed = pace < 0.2 ? 0 : pace * TOP_SPEED;
   }

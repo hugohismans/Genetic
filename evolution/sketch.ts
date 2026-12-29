@@ -10,12 +10,18 @@ import type { Command } from './walker.ts';
  * sans être passé ensuite par la vraie physique.
  */
 const RADIUS = 0.25;
+/** Virage : le corps met du temps à lancer sa rotation, puis à l'arrêter. */
 const TURN_RATE = 1.7;
+const TURN_GAIN = 4.5;
+const TURN_LAG = 0.17;
 const TOP_SPEED = 0.85;
 const RESPONSE = 0.5;
 /** Chutes par seconde de marche, et temps pour se relever. */
-const TRIPS = 0.012;
-const DOWN = 3.5;
+const TRIPS = 0.025;
+const DOWN = 3.4;
+/** Balancement du regard en marchant : amplitude et cadence. */
+const SWAY = 0.2;
+const SWAY_RATE = 1.6 * 2 * Math.PI;
 
 export class Pawn implements Body {
   readonly command: Command;
@@ -25,8 +31,10 @@ export class Pawn implements Body {
   readonly visible: readonly V3[];
   private readonly rng: Rng;
   private heading: number;
+  private spin = 0;
   private down = 0;
-  private drift: number;
+  private readonly drift: number;
+  private sway: number;
 
   constructor({ x, z, yaw }: Place, rng: Rng) {
     this.rng = rng;
@@ -34,6 +42,7 @@ export class Pawn implements Body {
     this.visible = [this.eye];
     this.heading = yaw;
     this.drift = rng.range(-0.15, 0.15);
+    this.sway = rng.range(0, 2 * Math.PI);
     this.command = { heading: yaw, speed: 0 };
     this.look();
   }
@@ -46,15 +55,15 @@ export class Pawn implements Body {
     this.down = Math.max(0, this.down - dt);
     const speed = this.fallen ? 0 : Math.min(TOP_SPEED, this.command.speed);
     if (speed > 0 && this.rng.next() < TRIPS * dt) this.down = DOWN;
-    if (!this.fallen) {
-      const error = this.command.heading + this.drift - this.heading;
-      const turn = Math.atan2(Math.sin(error), Math.cos(error));
-      this.heading += Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, turn));
-    }
-    this.look();
+    const error = this.command.heading + this.drift - this.heading;
+    const wanted = this.fallen ? 0 : TURN_GAIN * Math.atan2(Math.sin(error), Math.cos(error));
+    this.spin += (Math.max(-TURN_RATE, Math.min(TURN_RATE, wanted)) - this.spin) * (1 - Math.exp(-dt / TURN_LAG));
+    this.heading += this.spin * dt;
+    if (speed > 0) this.sway += SWAY_RATE * dt;
     const keep = Math.exp(-dt / RESPONSE);
-    this.velocity.x = keep * this.velocity.x + (1 - keep) * speed * this.gaze.x;
-    this.velocity.z = keep * this.velocity.z + (1 - keep) * speed * this.gaze.z;
+    this.velocity.x = keep * this.velocity.x + (1 - keep) * speed * Math.sin(this.heading);
+    this.velocity.z = keep * this.velocity.z + (1 - keep) * speed * Math.cos(this.heading);
+    this.look();
     const p = this.eye;
     p.x += this.velocity.x * dt;
     p.z += this.velocity.z * dt;
@@ -74,7 +83,8 @@ export class Pawn implements Body {
   }
 
   private look(): void {
-    this.gaze.x = Math.sin(this.heading);
-    this.gaze.z = Math.cos(this.heading);
+    const toward = this.heading + SWAY * Math.sin(this.sway);
+    this.gaze.x = Math.sin(toward);
+    this.gaze.z = Math.cos(toward);
   }
 }

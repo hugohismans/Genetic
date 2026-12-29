@@ -5,12 +5,12 @@ jouer à cache-cache. Aucun comportement stratégique n'est scripté.
 
 En ligne : https://hugohismans.github.io/Genetic/
 
-**État : étape 3 terminée, les jambes sont figées.** La créature marche, monte une rampe, pousse une
-caisse et se relève après une chute. Sur le site, touchez le sol pour lui donner un but, attrapez-la,
-bousculez-la, remontez son histoire et regardez son cerveau fonctionner.
+**État : étape 4 en cours, le cache-cache à 1 contre 1.** Le site simule de vraies parties en direct :
+on peut attraper les joueurs, voir leurs regards et leurs cerveaux, et remonter leur histoire. L'onglet
+« Marche » garde l'apprentissage des jambes.
 
 Les deux réseaux figés sont dans `web/public/brains/legs.json` : la marche (`terrain`, génération
-1750) et le relevé (`relevage`, génération 1000). Les deux espèces du cache-cache les partageront.
+1750) et le relevé (`relevage`, génération 1000). Les deux espèces du cache-cache les partagent.
 Limite mesurée : les rampes jusqu'à 20° passent, pas au-delà.
 
 ## Commandes
@@ -52,12 +52,29 @@ Les sauvegardes complètes vont dans `runs/`, ignoré par Git sauf les entraîne
 Les champions d'une même courbe passent tous le même examen, celui du programme, sur des essais
 jamais vus à l'entraînement.
 
+### Le cache-cache
+
+```sh
+npm run duel                                               # cacheurs et chercheurs, l'un contre l'autre
+npm run duel -- --name essai --sketch 500 --generations 600
+```
+
+Une partie : 8 s où le chercheur compte, aveugle et immobile, puis 22 s de recherche. Le cacheur
+marque quand il n'est pas vu, le chercheur quand il le voit : dans son champ de vision, à portée,
+sans obstacle entre les deux. L'arène est tirée au sort à chaque partie.
+
+Chaque espèce affronte le champion actuel de l'autre et son panthéon, les anciens champions.
+L'entraînement commence au brouillon (`evolution/sketch.ts`) : des pions remplacent les corps, avec
+la vitesse, le balancement et les chutes mesurés sur les vraies jambes. C'est environ 60 fois plus
+rapide. Il passe ensuite en vraie physique, à la génération `--sketch`. Les notes affichées sur le
+site viennent toutes de la vraie physique.
+
 ## Organisation
 
-- `sim/` : simulation pure (corps, articulations, sol, main), sans rendu ni DOM.
+- `sim/` : simulation pure (corps, arène, vision, arbitre, main), sans rendu ni DOM.
 - `trainer/` : ligne de commande Node.
 - `web/` : rendu Three.js et interface Svelte.
-- `evolution/` : réseaux, optimiseurs, cerveau des jambes et épreuves.
+- `evolution/` : réseaux, optimiseurs, cerveaux des jambes et de la stratégie, épreuves et parties.
 
 ## Choix physiques
 
@@ -79,3 +96,5 @@ jamais vus à l'entraînement.
   utilisée par défaut ; `--optimizer ga` permet de comparer.
 - Se relever sans bras n'est venu qu'avec des hanches assez souples pour s'accroupir et une aide
   temporaire : la tête est soulevée au début, puis de moins en moins. L'examen se passe sans aide.
+- Le cerveau de la stratégie : 23 sens, 8 neurones de mémoire, 24 neurones cachés, 6 décisions par
+  seconde. Il ne connaît ni sa position ni le plan de l'arène.
