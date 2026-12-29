@@ -20,6 +20,9 @@ export interface Brains {
   seeker: Float32Array;
 }
 
+/** Le cacheur gagne s'il est resté invisible au moins la moitié du temps. */
+export const hiderWins = (hidden: number) => hidden >= 0.5;
+
 export interface MatchResult {
   /** Part du temps de recherche où le cacheur est resté hors de vue. */
   hider: number;
@@ -61,7 +64,7 @@ export class Match extends Scene {
   steps = 0;
   protected override readonly reachThrough = true;
 
-  constructor(seed: number, brains: Brains, legs: LegWeights) {
+  constructor(seed: number, brains: Brains, legs: LegWeights, seekerField: number) {
     super();
     this.layout = drawLayout(new Rng(seed));
     this.world = createWorld(true);
@@ -69,7 +72,7 @@ export class Match extends Scene {
     // Sans un premier pas, les rayons de vision ne verraient pas encore les murs.
     this.world.step();
     this.hider = new Creature(this.world, this.layout.hider, legs);
-    this.seeker = new Creature(this.world, this.layout.seeker, legs);
+    this.seeker = new Creature(this.world, this.layout.seeker, legs, seekerField);
     this.bipeds = [this.hider.biped, this.seeker.biped];
     this.minds = { hider: new Strategist(brains.hider, 'hider'), seeker: new Strategist(brains.seeker, 'seeker') };
     this.space = new PhysicsSpace(this.world);
@@ -96,8 +99,8 @@ export class Match extends Scene {
   }
 }
 
-export function playMatch(seed: number, brains: Brains, legs: LegWeights): MatchResult {
-  const match = new Match(seed, brains, legs);
+export function playMatch(seed: number, brains: Brains, legs: LegWeights, seekerField: number): MatchResult {
+  const match = new Match(seed, brains, legs, seekerField);
   let hiderDown = 0;
   let seekerDown = 0;
   while (!match.referee.over) {
@@ -116,13 +119,14 @@ const SKETCH_STEPS = 5;
 export function playSketch(
   seed: number,
   brains: Brains,
+  seekerField: number,
   onTurn?: (referee: Referee, hider: Pawn, seeker: Pawn, layout: Layout) => void,
 ): MatchResult {
   const rng = new Rng(seed);
   const layout = drawLayout(rng);
   const space = new BoxSpace(layout.walls);
   const hider = new Pawn(layout.hider, rng);
-  const seeker = new Pawn(layout.seeker, rng);
+  const seeker = new Pawn(layout.seeker, rng, seekerField);
   const minds = { hider: new Strategist(brains.hider, 'hider'), seeker: new Strategist(brains.seeker, 'seeker') };
   const referee = new Referee(space);
   let turns = 0;

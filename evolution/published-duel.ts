@@ -5,6 +5,8 @@ export interface PublishedDuel {
   sizes: number[];
   /** Première génération entraînée en vraie physique. */
   realFrom: number;
+  /** Largeur du regard du chercheur, en radians, trouvée par l'entraînement pour équilibrer le jeu. */
+  seekerField: number;
   epochs: DuelEpoch[];
 }
 

@@ -2,7 +2,7 @@ import type { Box } from './arena.ts';
 import type { V3 } from './math.ts';
 import { physics, type World } from './rapier.ts';
 
-/** Largeur du champ de vision, en radians, et portée en mètres. */
+/** Portée du regard en mètres, et largeur habituelle du champ de vision en radians. */
 export const FIELD = (90 * Math.PI) / 180;
 export const RANGE = 8;
 
@@ -10,6 +10,8 @@ export interface Viewer {
   eye: V3;
   /** Direction du regard, de longueur 1. */
   gaze: V3;
+  /** Largeur du champ de vision, en radians. */
+  field: number;
 }
 
 /** Ce qui peut cacher la vue. Les créatures n'en font pas partie : elles sont transparentes. */
@@ -21,7 +23,7 @@ export interface Space {
 const toward: V3 = { x: 0, y: 0, z: 0 };
 
 /** Voir : au moins un de ces points est dans le champ, à portée, sans obstacle entre les deux. */
-export function canSee({ eye, gaze }: Viewer, points: readonly V3[], space: Space): boolean {
+export function canSee({ eye, gaze, field }: Viewer, points: readonly V3[], space: Space): boolean {
   for (const p of points) {
     const x = p.x - eye.x;
     const y = p.y - eye.y;
@@ -32,7 +34,7 @@ export function canSee({ eye, gaze }: Viewer, points: readonly V3[], space: Spac
     toward.x = x / distance;
     toward.y = y / distance;
     toward.z = z / distance;
-    if (toward.x * gaze.x + toward.y * gaze.y + toward.z * gaze.z < Math.cos(FIELD / 2)) continue;
+    if (toward.x * gaze.x + toward.y * gaze.y + toward.z * gaze.z < Math.cos(field / 2)) continue;
     if (space.clear(eye, toward, distance) >= distance - 1e-4) return true;
   }
   return false;

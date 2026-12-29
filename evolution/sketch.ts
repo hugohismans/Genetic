@@ -1,6 +1,7 @@
 import type { Box, Place } from '../sim/arena.ts';
 import type { V3 } from '../sim/math.ts';
 import type { Rng } from '../sim/rng.ts';
+import { FIELD } from '../sim/vision.ts';
 import type { Body } from './strategist.ts';
 import type { Command } from './walker.ts';
 
@@ -29,6 +30,7 @@ export class Pawn implements Body {
   readonly gaze: V3 = { x: 0, y: 0, z: 1 };
   readonly velocity: V3 = { x: 0, y: 0, z: 0 };
   readonly visible: readonly V3[];
+  readonly field: number;
   private readonly rng: Rng;
   private heading: number;
   private spin = 0;
@@ -36,8 +38,9 @@ export class Pawn implements Body {
   private readonly drift: number;
   private sway: number;
 
-  constructor({ x, z, yaw }: Place, rng: Rng) {
+  constructor({ x, z, yaw }: Place, rng: Rng, field = FIELD) {
     this.rng = rng;
+    this.field = field;
     this.eye = { x, y: 1.1, z };
     this.visible = [this.eye];
     this.heading = yaw;

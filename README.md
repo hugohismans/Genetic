@@ -61,7 +61,11 @@ npm run duel -- --name essai --sketch 500 --generations 600
 
 Une partie : 8 s où le chercheur compte, aveugle et immobile, puis 22 s de recherche. Le cacheur
 marque quand il n'est pas vu, le chercheur quand il le voit : dans son champ de vision, à portée,
-sans obstacle entre les deux. L'arène est tirée au sort à chaque partie.
+sans obstacle entre les deux. L'arène est tirée au sort à chaque partie. Le cacheur gagne s'il est
+resté invisible au moins la moitié du temps.
+
+Le jeu s'équilibre tout seul : quand un camp gagne trop souvent, l'entraînement élargit ou resserre un
+peu le regard du chercheur. La valeur trouvée est publiée et vaut pour toutes les parties du site.
 
 Chaque espèce affronte le champion actuel de l'autre et son panthéon, les anciens champions.
 L'entraînement commence au brouillon (`evolution/sketch.ts`) : des pions remplacent les corps, avec

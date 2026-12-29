@@ -1,5 +1,5 @@
 import type { LegWeights } from '../../evolution/creature.ts';
-import { Match } from '../../evolution/match.ts';
+import { hiderWins, Match } from '../../evolution/match.ts';
 import type { PublishedDuel } from '../../evolution/published-duel.ts';
 import { decodeWeights } from '../../evolution/published-run.ts';
 import { PREPARATION } from '../../sim/hide-and-seek.ts';
@@ -76,7 +76,7 @@ export class HuntShow implements Show {
     }
     const hidden = referee.hiderScore();
     if (referee.cheated) this.headline = 'Hors jeu ! On recommence.';
-    else this.headline = `Invisible ${percent(hidden)} du temps : ${hidden >= 0.5 ? 'le cacheur' : 'le chercheur'} gagne !`;
+    else this.headline = `Invisible ${percent(hidden)} du temps : ${hiderWins(hidden) ? 'le cacheur' : 'le chercheur'} gagne !`;
     if (match.time - this.endedAt > PAUSE && !match.isHolding) this.restart();
   }
 
@@ -94,7 +94,7 @@ export class HuntShow implements Show {
   private start(): void {
     const { hider, seeker } = this.duel.epochs[this.index]!;
     const brains = { hider: decodeWeights(hider.weights), seeker: decodeWeights(seeker.weights) };
-    this.match = new Match(this.seed, brains, this.legs);
+    this.match = new Match(this.seed, brains, this.legs, this.duel.seekerField);
     this.endedAt = 0;
     this.stage.showArena(this.match);
   }

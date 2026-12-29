@@ -1,6 +1,6 @@
 import { ARENA_HALF } from './arena.ts';
 import type { V3 } from './math.ts';
-import { canSee, type Space, type Viewer } from './vision.ts';
+import { canSee, FIELD, type Space, type Viewer } from './vision.ts';
 
 /** Le chercheur compte, immobile et aveugle, pendant que le cacheur se cache. Puis il cherche. */
 export const PREPARATION = 8;
@@ -11,6 +11,12 @@ export type Role = 'hider' | 'seeker';
 
 /** Allure la plus vive, en m/s. Le chercheur est un peu plus lent : un cacheur repéré peut s'échapper. */
 export const TOP_SPEED: Record<Role, number> = { hider: 0.9, seeker: 0.7 };
+
+/**
+ * Le chercheur voit plus ou moins large : c'est le réglage qui équilibre le jeu. Il est cherché
+ * pendant l'entraînement, puis reste le même pour toutes les parties.
+ */
+export const SEEKER_FIELD = { min: Math.PI / 3, start: FIELD, max: Math.PI } as const;
 
 /** Ce que les règles savent d'un joueur, quel que soit son corps. */
 export interface Player extends Viewer {

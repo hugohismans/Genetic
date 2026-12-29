@@ -40,12 +40,16 @@ export interface JournalLine {
   /** Notes du champion à l'examen fixe du programme, quand il l'a passé. */
   champion?: { score: number; success: number; fell: number; tracking: number };
   /** Cache-cache : note du champion contre celui d'en face, puis contre les anciens. */
-  versus?: { now: number; old: number };
+  versus?: { now: number; old: number; won: number };
+  /** Cache-cache : largeur du regard du chercheur, en radians. */
+  field?: number;
 }
 
 export interface Checkpoint {
   generation: number;
   lesson: number;
+  /** Cache-cache : largeur du regard du chercheur à la reprise. */
+  field?: number;
   optimizer: OptimizerState;
 }
 
@@ -110,12 +114,12 @@ export class RunStore {
       .map((f) => ({ generation: Number.parseInt(f, 10), weights: floats(readFileSync(join(dir, f))) }));
   }
 
-  saveCheckpoint({ generation, lesson, optimizer }: Checkpoint): void {
+  saveCheckpoint({ optimizer, ...rest }: Checkpoint): void {
     const arrays = Object.fromEntries(
       Object.entries(optimizer.arrays).map(([k, v]) => [k, bytes(v).toString('base64')]),
     );
-    const json = JSON.stringify({ generation, lesson, optimizer: { ...optimizer, arrays } });
-    write(join(this.dir, 'checkpoints', `${pad(generation)}.json.gz`), gzipSync(json));
+    const json = JSON.stringify({ ...rest, optimizer: { ...optimizer, arrays } });
+    write(join(this.dir, 'checkpoints', `${pad(rest.generation)}.json.gz`), gzipSync(json));
   }
 
   checkpointGenerations(): number[] {

@@ -10,13 +10,13 @@ import { CHASE, PREPARATION, Referee, type Player } from '../sim/hide-and-seek.t
 import { initPhysics } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { createCrate, createWorld } from '../sim/simulation.ts';
-import { BoxSpace, canSee, PhysicsSpace, RANGE, type Space } from '../sim/vision.ts';
+import { BoxSpace, canSee, FIELD, PhysicsSpace, RANGE, type Space } from '../sim/vision.ts';
 
 beforeAll(async () => {
   await initPhysics();
 });
 
-const viewer = { eye: { x: 0, y: 1.1, z: 0 }, gaze: { x: 0, y: 0, z: 1 } };
+const viewer = { eye: { x: 0, y: 1.1, z: 0 }, gaze: { x: 0, y: 0, z: 1 }, field: FIELD };
 const head = (x: number, z: number) => [{ x, y: 1.1, z }];
 const wall = (height: number): Box => ({ x: 0, z: 2, halfX: 1, halfZ: 0.08, height });
 const weights = (seed: number) => Network.randomWeights(STRATEGY_SIZES, new Rng(seed));
@@ -39,6 +39,7 @@ describe('voir', () => {
     expect(canSee(viewer, head(0, 4), empty)).toBe(true);
     expect(canSee(viewer, head(0, -4), empty)).toBe(false);
     expect(canSee(viewer, head(4, 1), empty)).toBe(false);
+    expect(canSee({ ...viewer, field: Math.PI }, head(4, 1), empty)).toBe(true);
     expect(canSee(viewer, head(0, RANGE + 0.5), empty)).toBe(false);
     expect(canSee(viewer, head(0, 4), make([wall(1.25)]))).toBe(false);
     expect(canSee(viewer, head(0, 1.5), make([wall(1.25)]))).toBe(true);
@@ -79,7 +80,7 @@ describe('voir', () => {
 describe('arbitre', () => {
   const player = (x: number, z: number, gazeZ = 1): Player => {
     const eye = { x, y: 1.1, z };
-    return { eye, gaze: { x: 0, y: 0, z: gazeZ }, visible: [eye] };
+    return { eye, gaze: { x: 0, y: 0, z: gazeZ }, field: FIELD, visible: [eye] };
   };
   const space = new BoxSpace([]);
   const run = (hider: Player, seeker: Player) => {
@@ -131,7 +132,7 @@ it('aucune arène ne contient de case fermée ni de départ dans un mur', () => 
 it('le cerveau de la stratégie ne préfère ni la gauche ni la droite', () => {
   const body = (x: number, z: number, yaw: number): Body => {
     const eye = { x, y: 1.1, z };
-    return { eye, gaze: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, visible: [eye], velocity: { x: 0.3 * Math.sign(x), y: 0, z: 0.4 }, fallen: false };
+    return { eye, gaze: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, field: FIELD, visible: [eye], velocity: { x: 0.3 * Math.sign(x), y: 0, z: 0.4 }, fallen: false };
   };
   const side = (s: number) => {
     const mind = new Strategist(weights(4), 'hider');
@@ -149,11 +150,11 @@ it('le cerveau de la stratégie ne préfère ni la gauche ni la droite', () => {
 
 it('même graine, même partie', () => {
   const brains = { hider: weights(1), seeker: weights(2) };
-  expect(playSketch(3, brains)).toEqual(playSketch(3, brains));
+  expect(playSketch(3, brains, FIELD)).toEqual(playSketch(3, brains, FIELD));
   const file = JSON.parse(readFileSync('web/public/brains/legs.json', 'utf8'));
   const legs = { walk: decodeWeights(file.walk.weights), rise: decodeWeights(file.rise.weights) };
   const play = () => {
-    const match = new Match(3, brains, legs);
+    const match = new Match(3, brains, legs, FIELD);
     const start = match.seeker.biped.bodies[0]!.translation();
     for (let i = 0; i < 60 * PREPARATION; i++) match.step();
     const counted = match.seeker.biped.bodies[0]!.translation();

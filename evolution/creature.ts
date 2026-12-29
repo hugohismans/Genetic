@@ -2,6 +2,7 @@ import { Biped, type Spawn } from '../sim/biped.ts';
 import { toWorld, vec3, type V3 } from '../sim/math.ts';
 import type { World } from '../sim/rapier.ts';
 import { HEAD } from '../sim/spec.ts';
+import { FIELD } from '../sim/vision.ts';
 import { Legs } from './legs.ts';
 import type { Body } from './strategist.ts';
 import type { Command } from './walker.ts';
@@ -20,8 +21,10 @@ export class Creature implements Body {
   /** On l'aperçoit par la tête, le torse ou un genou. */
   readonly visible: V3[] = [this.eye, vec3(), vec3(), vec3()];
   velocity = vec3();
+  readonly field: number;
 
-  constructor(world: World, spawn: Spawn, weights: LegWeights) {
+  constructor(world: World, spawn: Spawn, weights: LegWeights, field = FIELD) {
+    this.field = field;
     this.biped = new Biped(world, spawn);
     this.legs = new Legs(this.biped, weights.walk, weights.rise);
     this.legs.command.heading = spawn.yaw;

@@ -21,12 +21,13 @@ export function spread<T>(items: readonly T[], count: number): T[] {
  * Copie les champions vers le site. Tous passent le même examen, en vraie physique : les mêmes
  * arènes, contre un panel d'adversaires de toutes les époques. Les courbes sont donc comparables.
  */
-export async function publishDuel(stores: Record<Role, RunStore>, pool: DuelPool): Promise<PublishedDuel> {
+export async function publishDuel(stores: Record<Role, RunStore>, seekerField: number, pool: DuelPool): Promise<PublishedDuel> {
   const all = { hider: stores.hider.champions(), seeker: stores.seeker.champions() };
   const common = all.hider.flatMap((h) => {
     const s = all.seeker.find((c) => c.generation === h.generation);
     return s ? [{ generation: h.generation, hider: h.weights, seeker: s.weights }] : [];
   });
+  const rules = { real: true, seekerField };
   const shown = spread(common, EPOCHS);
   const panel = Array.from({ length: PANEL }, (_, i) => common[Math.round(((common.length - 1) * i) / (PANEL - 1))]!);
   const scores = {} as Record<Role, number[]>;
@@ -35,7 +36,8 @@ export async function publishDuel(stores: Record<Role, RunStore>, pool: DuelPool
     const fixtures = panel.flatMap((p, i) =>
       Array.from({ length: ARENAS }, (_, a) => ({ seed: CHECK_SEED + 5000 + i * ARENAS + a, opponent: p[rivals] })),
     );
-    scores[role] = await pool.evaluate(role, shown.map((c) => c[role]), fixtures, true);
+    const results = await pool.evaluate(role, shown.map((c) => c[role]), fixtures, rules);
+    scores[role] = results.map((r) => r.score);
   }
   const epochs = shown.map((c, i): DuelEpoch => {
     const champion = (role: Role) => ({
@@ -50,6 +52,7 @@ export async function publishDuel(stores: Record<Role, RunStore>, pool: DuelPool
     createdAt: config.createdAt,
     sizes: [...config.sizes],
     realFrom: config.sketch!,
+    seekerField,
     epochs,
   };
   mkdirSync('web/public/training', { recursive: true });

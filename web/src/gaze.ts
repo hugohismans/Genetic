@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { V3 } from '../../sim/math.ts';
-import { FIELD, RANGE, type Space, type Viewer } from '../../sim/vision.ts';
+import { RANGE, type Space, type Viewer } from '../../sim/vision.ts';
 
 const SLICES = 72;
 
@@ -24,7 +24,7 @@ export class GazeView {
     this.mesh.visible = false;
   }
 
-  update({ eye, gaze }: Viewer, space: Space, shown: boolean, alarmed: boolean): void {
+  update({ eye, gaze, field }: Viewer, space: Space, shown: boolean, alarmed: boolean): void {
     // Le regard au plafond ou au sol n'a pas de trace lisible.
     const flat = Math.hypot(gaze.x, gaze.z);
     this.mesh.visible = shown && flat > 0.5;
@@ -34,7 +34,7 @@ export class GazeView {
     this.points[0] = eye.x;
     this.points[2] = eye.z;
     for (let i = 0; i <= SLICES; i++) {
-      const angle = heading + (i / SLICES - 0.5) * FIELD;
+      const angle = heading + (i / SLICES - 0.5) * field;
       this.direction.x = Math.sin(angle);
       this.direction.z = Math.cos(angle);
       const reach = space.clear(eye, this.direction, RANGE);

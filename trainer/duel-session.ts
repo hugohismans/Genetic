@@ -1,7 +1,7 @@
 import { Network } from '../evolution/network.ts';
 import { EvolutionStrategy, restoreOptimizer, type Optimizer } from '../evolution/optimizer.ts';
 import { STRATEGY_SIZES } from '../evolution/strategist.ts';
-import type { Role } from '../sim/hide-and-seek.ts';
+import { SEEKER_FIELD, type Role } from '../sim/hide-and-seek.ts';
 import { Rng } from '../sim/rng.ts';
 import type { DuelPool } from './duel-pool.ts';
 import type { Fixture } from './duel-worker.ts';
@@ -11,6 +11,8 @@ export const ROLES = ['hider', 'seeker'] as const satisfies readonly Role[];
 const other = (role: Role): Role => (role === 'hider' ? 'seeker' : 'hider');
 const CHECK_EVERY = 25;
 const CHECK_MATCHES = 48;
+/** Correction du regard du chercheur, en radians par génération, si un camp gagnait tout. */
+const BALANCE = (4 * Math.PI) / 180;
 /** Graines réservées au contrôle, jamais vues à l'entraînement. */
 export const CHECK_SEED = 1_500_000_000;
 
@@ -41,6 +43,8 @@ const mean = (xs: ArrayLike<number>) => Array.from(xs).reduce((a, b) => a + b, 0
  */
 export class DuelSession {
   generation: number;
+  /** Largeur du regard du chercheur : elle suit l'équilibre des victoires. */
+  seekerField: number = SEEKER_FIELD.start;
   readonly stores: Record<Role, RunStore>;
   private readonly optimizers: Record<Role, Optimizer>;
   private readonly pantheon: Record<Role, { generation: number; weights: Float32Array }[]>;
@@ -56,7 +60,9 @@ export class DuelSession {
       const store = this.stores[role];
       if (store.checkpointGenerations().length > 0) {
         store.truncateJournal(this.generation);
-        return restoreOptimizer(store.loadCheckpoint(this.generation).optimizer);
+        const point = store.loadCheckpoint(this.generation);
+        this.seekerField = point.field ?? this.seekerField;
+        return restoreOptimizer(point.optimizer);
       }
       const { population, seed } = store.config;
       return EvolutionStrategy.create((rng) => Network.randomWeights(STRATEGY_SIZES, rng), {
@@ -83,14 +89,19 @@ export class DuelSession {
       }
     }
 
+    const rules = { real, seekerField: this.seekerField };
+    let balance = 0;
     const line = {} as Record<Role, JournalLine>;
     const populations = { hider: this.optimizers.hider.ask(), seeker: this.optimizers.seeker.ask() };
     for (const role of ROLES) {
       const rivals = other(role);
-      const scores = await pool.evaluate(role, populations[role], this.draw(role, champions[rivals]), real);
+      const results = await pool.evaluate(role, populations[role], this.draw(role, champions[rivals]), rules);
+      const scores = results.map((r) => r.score);
+      const won = mean(results.map((r) => r.won));
+      balance += (role === 'hider' ? won : 1 - won) / 2;
       this.optimizers[role].tell(scores);
       const label = real ? 'Vraie physique' : 'Brouillon';
-      line[role] = { generation, lesson: real ? 'real' : 'sketch', label, mean: mean(scores), best: Math.max(...scores) };
+      line[role] = { generation, lesson: real ? 'real' : 'sketch', label, mean: mean(scores), best: Math.max(...scores), field: this.seekerField };
     }
     if (generation % CHECK_EVERY === 0) {
       const count = real ? CHECK_MATCHES : 4 * CHECK_MATCHES;
@@ -98,13 +109,13 @@ export class DuelSession {
         const past = this.pantheon[other(role)];
         const now = Array.from({ length: count }, (_, i) => ({ seed: CHECK_SEED + i, opponent: champions[other(role)] }));
         const old = now.map((f, i) => ({ ...f, opponent: past[Math.floor((i * past.length) / count)]!.weights }));
-        line[role].versus = {
-          now: await pool.examine(role, champions[role], now, real),
-          old: await pool.examine(role, champions[role], old, real),
-        };
+        const { score, won } = await pool.examine(role, champions[role], now, rules);
+        line[role].versus = { now: score, won, old: (await pool.examine(role, champions[role], old, rules)).score };
       }
     }
     for (const role of ROLES) this.stores[role].log(line[role]);
+    const wider = this.seekerField + BALANCE * (balance - 0.5);
+    this.seekerField = Math.max(SEEKER_FIELD.min, Math.min(SEEKER_FIELD.max, wider));
     this.generation++;
     return { generation, real, ...line };
   }
@@ -113,7 +124,7 @@ export class DuelSession {
     for (const role of ROLES) {
       const optimizer = this.optimizers[role];
       if (final) this.stores[role].saveChampion(this.generation, optimizer.champion());
-      this.stores[role].saveCheckpoint({ generation: this.generation, lesson: 0, optimizer: optimizer.state() });
+      this.stores[role].saveCheckpoint({ generation: this.generation, lesson: 0, field: this.seekerField, optimizer: optimizer.state() });
     }
   }
 
