@@ -1,0 +1,35 @@
+{
+  "name": "cache-cache-evolutif",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "headless": "node trainer/headless.ts",
+    "bench": "node trainer/bench.ts",
+    "test": "vitest run",
+    "check": "tsc -p tsconfig.sim.json && tsc -p tsconfig.node.json && svelte-check --tsconfig tsconfig.web.json"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-simd-compat": "0.21.0",
+    "svelte": "5.63.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@dimforge/rapier3d-deterministic-compat": "0.21.0",
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "svelte-check": "4.8.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
