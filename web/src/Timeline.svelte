@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { LESSONS } from '../../evolution/walk-trial.ts';
+  import { PROGRAMS, type Lesson } from '../../evolution/lessons.ts';
   import type { PublishedRun } from '../../evolution/published-run.ts';
 
   let { run, index, onpick }: { run: PublishedRun; index: number; onpick: (index: number) => void } = $props();
 
+  const LESSONS: readonly Lesson[] = Object.values(PROGRAMS).flatMap((p) => p.lessons as readonly Lesson[]);
   const W = 1000;
   const H = 60;
   const champions = $derived(run.champions);
@@ -11,9 +12,9 @@
   const last = $derived(Math.max(1, champions.at(-1)!.generation));
   // Racine carrée : les premières générations, où tout change, gardent de la place.
   const x = (generation: number) => Math.sqrt(generation / last) * W;
-  const top = $derived(Math.max(...run.curve.map((c) => c[1]), 0.1));
+  const top = $derived(Math.max(...champions.map((c) => c.score), 0.1));
   const y = (score: number) => H - 6 - (Math.max(0, score) / top) * (H - 14);
-  const line = $derived(run.curve.filter(([g]) => g <= last).map(([g, s]) => `${x(g).toFixed(1)},${y(s).toFixed(1)}`).join(' '));
+  const line = $derived(champions.map((c) => `${x(c.generation).toFixed(1)},${y(c.score).toFixed(1)}`).join(' '));
   const starts = $derived(
     champions.filter((c, i) => i > 0 && c.lesson !== champions[i - 1]!.lesson).map((c) => x(c.generation)),
   );
@@ -34,7 +35,7 @@
 <section aria-label="Historique de l'entraînement">
   <div class="read">
     <strong>Génération {chosen.generation}</strong>
-    <span>Leçon : {lesson.toLowerCase()}. Examen de marche : {Math.round(chosen.success * 100)} %</span>
+    <span>Leçon : {lesson.toLowerCase()}. Examen : {Math.round(chosen.success * 100)} %</span>
   </div>
   <div class="plot" onpointerdown={nearest} onpointermove={nearest} role="presentation">
     <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">

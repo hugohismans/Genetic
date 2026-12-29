@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { decodeWeights, type PublishedRun } from '../../evolution/published-run.ts';
-  import { Walker } from '../../evolution/walker.ts';
+  import { Legs } from '../../evolution/legs.ts';
   import { initPhysics } from '../../sim/rapier.ts';
   import { Simulation } from '../../sim/simulation.ts';
   import Brain from './Brain.svelte';
@@ -12,6 +12,8 @@
   const SPEEDS = [0.25, 1, 3];
   /** Temps laissé à une chute avant de relancer un essai, en secondes simulées. */
   const REST = 2.5;
+  /** Au-delà, il ne se relèvera plus : on relance aussi. */
+  const RISE_LIMIT = 15;
 
   let canvas: HTMLCanvasElement;
   let height = $state(1);
@@ -19,9 +21,10 @@
   let footerHeight = $state(0);
   let stage = $state.raw<Stage>();
   let sim: Simulation | undefined;
-  let walker: Walker | undefined;
+  let legs: Legs | undefined;
   let guide: Guide | undefined;
   let run = $state.raw<PublishedRun>();
+  let riseWeights: Float32Array | undefined;
 
   let status = $state<'loading' | 'ready' | 'failed'>('loading');
   let index = $state(0);
@@ -29,6 +32,7 @@
   let speed = $state(1);
   let upright = $state(0);
   let posture = $state<'up' | 'down' | 'held'>('up');
+  let rising = $state(false);
   let touched = $state(false);
   let showBrain = $state(false);
   let since = 0;
@@ -38,10 +42,9 @@
   onMount(() => {
     let gone = false;
     const load = async () => {
-      const [, response] = await Promise.all([initPhysics(), fetch('./training/marche.json')]);
-      if (!response.ok) throw new Error(`Champions introuvables (${response.status})`);
-      const loaded = (await response.json()) as PublishedRun;
+      const [loaded, rise] = await Promise.all([fetchRun('legs'), fetchRun('rise'), initPhysics()]);
       if (gone) return;
+      riseWeights = decodeWeights(rise.champions.at(-1)!.weights);
       run = loaded;
       index = loaded.champions.length - 1;
       const created = new Stage(canvas);
@@ -64,23 +67,32 @@
     };
   });
 
+  async function fetchRun(name: string): Promise<PublishedRun> {
+    const response = await fetch(`./training/${name}.json`);
+    if (!response.ok) throw new Error(`Champions « ${name} » introuvables (${response.status})`);
+    return (await response.json()) as PublishedRun;
+  }
+
   $effect(() => {
     stage?.setInsets(headerHeight / height, footerHeight / height);
   });
 
   function restart(): void {
     if (!stage || !run) return;
-    const weights = decodeWeights(run.champions[index]!.weights);
+    const champion = run.champions[index]!;
+    const weights = decodeWeights(champion.weights);
+    // Se relever est appris en dernier : les époques plus anciennes restent à terre.
+    const rise = champion.lesson === 'terrain' ? riseWeights : undefined;
     sim = new Simulation({
       seed: ++attempt,
       control: (biped, rng) => {
-        const legs = new Walker(biped, weights);
+        const both = new Legs(biped, weights, rise);
         const orders = new Guide(rng);
-        walker = legs;
+        legs = both;
         guide = orders;
-        return () => {
-          orders.update(biped, legs.command);
-          legs.decide();
+        return (_, time) => {
+          orders.update(biped, both.command, time);
+          both.decide();
         };
       },
     });
@@ -102,9 +114,10 @@
     } else if (next === 'down') {
       if (posture !== 'down') fellAt = sim.time;
       if (posture === 'held') upright = 0;
-      if (sim.time - fellAt > REST && !sim.isHolding) return restart();
+      if (sim.time - fellAt > (legs?.rising ? RISE_LIMIT : REST) && !sim.isHolding) return restart();
     }
     posture = next;
+    rising = legs?.rising ?? false;
   }
 
   function pick(next: number): void {
@@ -144,6 +157,8 @@
           Dans les airs
         {:else if posture === 'up'}
           Debout depuis {seconds(upright)} s
+        {:else if rising}
+          Se relève…
         {:else if upright > 0}
           Par terre après {seconds(upright)} s
         {:else}
@@ -154,7 +169,7 @@
         <p class="hint">Touchez le sol pour déplacer le drapeau. Attrapez-le, ou une caisse, pour le promener.</p>
       {/if}
       {#if showBrain}
-        <div class="brain"><Brain source={() => walker} /></div>
+        <div class="brain"><Brain source={() => legs?.active} /></div>
       {/if}
     {/if}
   </header>

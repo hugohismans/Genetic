@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads';
-import type { TrialResult } from '../evolution/walk-trial.ts';
+import type { TrialResult } from '../evolution/lessons.ts';
 import type { Job, JobResult } from './walk-worker.ts';
 
 type Task = Omit<Job, 'id'>;

@@ -2,6 +2,7 @@ import { quat, relativeRotation, toLocal, vec3, type Quat, type V3 } from './mat
 import { physics, type Collider, type ImpulseJoint, type RigidBody, type World } from './rapier.ts';
 import {
   BODY_NAMES,
+  FOOT_HALF,
   JOINTS,
   MOTORS,
   MOTOR_COUNT,
@@ -193,7 +194,7 @@ export class Biped {
     push(toLocal(this.tmp, q, v.x, v.y, v.z));
     const w = this.spins[0]!;
     push(toLocal(this.tmp, q, w.x, w.y, w.z));
-    out[o++] = torso.translation(this.tmp).y - TORSO_Y;
+    out[o++] = this.stature() - TORSO_Y;
     out[o++] = this.footTouching(0) ? 1 : 0;
     out[o++] = this.footTouching(1) ? 1 : 0;
     return out;
@@ -213,9 +214,21 @@ export class Biped {
     return this.bodies[0]!.translation().y;
   }
 
+  /** Hauteur du torse au-dessus du pied le plus bas : la même sur le plat et sur une rampe. */
+  stature(): number {
+    const left = this.body('footL').translation().y;
+    const right = this.body('footR').translation().y;
+    return this.torsoHeight() - Math.min(left, right) + FOOT_HALF[1];
+  }
+
   /** Tombé : trop penché ou trop bas pour que les jambes portent encore. */
   hasFallen(): boolean {
-    return this.uprightness() < 0.5 || this.torsoHeight() < TORSO_Y * 0.6;
+    return this.uprightness() < 0.5 || this.stature() < TORSO_Y * 0.6;
+  }
+
+  /** Bien d'aplomb sur ses jambes. Plus exigeant que « pas tombé ». */
+  isStanding(): boolean {
+    return this.uprightness() > 0.85 && this.stature() > TORSO_Y * 0.8;
   }
 
   /** Impulsion horizontale (N·s) sur le haut du torse. */

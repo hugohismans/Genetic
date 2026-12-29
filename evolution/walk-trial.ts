@@ -1,24 +1,26 @@
 import { Biped } from '../sim/biped.ts';
 import { Rng } from '../sim/rng.ts';
-import { createWorld, DT, STEPS_PER_DECISION } from '../sim/simulation.ts';
+import { createCrate, createWorld, DT, STEPS_PER_DECISION } from '../sim/simulation.ts';
+import { createHill } from '../sim/ramp.ts';
 import { headingOf, Walker, type Command } from './walker.ts';
 
-/** Étapes de difficulté. On passe à la suivante quand le champion réussit la plupart des essais. */
-export const LESSONS = [
-  { id: 'stand', label: 'Tenir debout', seconds: 8, passAt: 0.8 },
-  { id: 'walk', label: 'Avancer', seconds: 8, passAt: 0.8 },
-  { id: 'steer', label: 'Suivre une direction', seconds: 12, passAt: 0.9 },
-  { id: 'shove', label: 'Encaisser des poussées', seconds: 12, passAt: 1.1 },
-] as const;
-export type LessonId = (typeof LESSONS)[number]['id'];
+export type WalkLesson = 'stand' | 'walk' | 'steer' | 'shove' | 'terrain';
+
+/** Une leçon de terrain fait tourner ces quatre situations, une graine sur quatre chacune. */
+const SITUATIONS = ['steer', 'shove', 'hill', 'crate'] as const;
+type Situation = 'stand' | 'walk' | (typeof SITUATIONS)[number];
+
+const DEGREE = Math.PI / 180;
+/** Pentes rencontrées à l'entraînement. */
+export const SLOPES = [5 * DEGREE, 28 * DEGREE] as const;
 
 /** Donne des ordres changeants, tirés de la graine. */
 export class Orders {
   private readonly rng: Rng;
-  private readonly lesson: LessonId;
+  private readonly lesson: Situation;
   private nextChange = 0;
 
-  constructor(lesson: LessonId, rng: Rng) {
+  constructor(lesson: Situation, rng: Rng) {
     this.lesson = lesson;
     this.rng = rng;
   }
@@ -29,7 +31,7 @@ export class Orders {
     const first = this.nextChange === 0;
     this.nextChange = time + rng.range(2, 4);
     if (lesson === 'stand') return;
-    if (lesson === 'walk') {
+    if (lesson !== 'steer' && lesson !== 'shove') {
       this.nextChange = Infinity;
       command.speed = rng.range(0.4, 0.8);
       return;
@@ -50,10 +52,12 @@ export interface TrialResult {
 
 export function runWalkTrial(
   weights: Float32Array,
-  lesson: LessonId,
+  asked: WalkLesson,
   seed: number,
   seconds: number,
+  slope?: number,
 ): TrialResult {
+  const lesson: Situation = asked === 'terrain' ? SITUATIONS[seed % SITUATIONS.length]! : asked;
   const rng = new Rng(seed);
   const world = createWorld(true);
   const yaw = rng.range(-Math.PI, Math.PI);
@@ -61,6 +65,22 @@ export function runWalkTrial(
   const walker = new Walker(biped, weights);
   walker.command.heading = yaw;
   const orders = new Orders(lesson, rng);
+  if (lesson === 'hill' || lesson === 'crate') {
+    // L'obstacle est droit devant, un peu décalé et de biais.
+    const ahead = lesson === 'hill' ? rng.range(0.6, 1.2) : rng.range(0.7, 1.5);
+    const aside = rng.range(-0.15, 0.15);
+    const at = {
+      x: Math.sin(yaw) * ahead + Math.cos(yaw) * aside,
+      z: Math.cos(yaw) * ahead - Math.sin(yaw) * aside,
+      yaw: yaw + rng.range(-0.2, 0.2),
+    };
+    if (lesson === 'crate') createCrate(world, at, rng.range(3, 7));
+    else {
+      const angle = slope ?? rng.range(...SLOPES);
+      const height = rng.range(0.3, 0.9);
+      createHill(world, { ...at, slope: angle, height, width: 4, top: rng.range(0.6, 1.5), descent: true });
+    }
+  }
   const previous = new Float32Array(walker.action.length);
   const total = Math.round(seconds / (DT * STEPS_PER_DECISION));
   let nextShove = lesson === 'shove' ? rng.range(1.5, 3) : Infinity;

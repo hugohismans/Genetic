@@ -1,12 +1,13 @@
 /**
- * Entraîne le cerveau des jambes. Relancer la même commande reprend là où on s'était arrêté.
+ * Entraîne un cerveau : la marche (walk), le terrain (terrain) ou le relevé (rise). Relancer la même commande reprend là où on s'était arrêté.
  *   npm run train -- --name marche
  *   npm run train -- --name variante --from marche --at 400   (repart d'une ancienne génération)
+ *   npm run train -- --name terrain --program terrain --from marche
  *   npm run train -- --list
  */
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
-import { LESSONS } from '../evolution/walk-trial.ts';
+import { PROGRAMS, type ProgramId } from '../evolution/lessons.ts';
 import { LEG_SIZES } from '../evolution/walker.ts';
 import { Pool } from './pool.ts';
 import { publishRun } from './publish.ts';
@@ -16,11 +17,12 @@ import { Session } from './session.ts';
 const { values } = parseArgs({
   options: {
     name: { type: 'string', default: 'marche' },
+    program: { type: 'string' },
     from: { type: 'string' },
     at: { type: 'string' },
     optimizer: { type: 'string', default: 'es' },
     population: { type: 'string', default: '256' },
-    trials: { type: 'string', default: '2' },
+    trials: { type: 'string' },
     seed: { type: 'string', default: '1' },
     generations: { type: 'string', default: '1000' },
     threads: { type: 'string' },
@@ -42,6 +44,13 @@ if (values.list) {
   }
   process.exit();
 }
+
+if (values.program && !(values.program in PROGRAMS)) {
+  throw new Error(`--program doit valoir ${Object.keys(PROGRAMS).join(', ')}`);
+}
+const asked = values.program as ProgramId | undefined;
+/** Le terrain a quatre situations : une de chaque par individu. */
+const trialsFor = (program: ProgramId) => Number(values.trials ?? (program === 'terrain' ? 4 : 2));
 
 const store = openOrCreate();
 const threads = values.threads ? Number(values.threads) : Math.max(1, availableParallelism() - 1);
@@ -67,7 +76,8 @@ while (session.generation < target && !stopping) {
   if (session.generation % SAVE_EVERY === 0) session.save();
   if (!line.champion || line.generation % 10 !== 0) continue;
   const pace = (performance.now() - start) / 1000 / (session.generation - first);
-  const lesson = LESSONS.find((l) => l.id === line.lesson)!;
+  const { lessons } = PROGRAMS[store.config.program ?? 'walk'];
+  const lesson = lessons.find((l) => l.id === line.lesson)!;
   console.log(
     `gén. ${String(line.generation).padStart(4)}  ${lesson.label.padEnd(24)}` +
       `examen : note ${line.champion.score.toFixed(2)}  chutes ${percent(line.champion.fell).padStart(5)}  ` +
@@ -75,9 +85,9 @@ while (session.generation < target && !stopping) {
   );
 }
 session.save();
+console.log(`Sauvegardé à la génération ${session.generation}. Copie des champions pour le site…`);
+await publishRun(store, pool);
 await pool.close();
-publishRun(store);
-console.log(`Sauvegardé à la génération ${session.generation}. Champions copiés pour le site.`);
 
 function openOrCreate(): RunStore {
   const name = values.name;
@@ -89,12 +99,16 @@ function openOrCreate(): RunStore {
   if (values.from) {
     const origin = RunStore.open(values.from);
     const point = origin.loadCheckpoint(values.at ? Number(values.at) : undefined);
+    const before = origin.config.program ?? 'walk';
+    const program = asked ?? before;
+    if (program !== before) point.lesson = 0;
     const branch = RunStore.create({
       ...origin.config,
       name,
       createdAt,
+      program,
       seed: Number(values.seed),
-      trials: Number(values.trials),
+      trials: trialsFor(program),
       from: { run: values.from, generation: point.generation },
     });
     for (const line of origin.journal()) if (line.generation < point.generation) branch.log(line);
@@ -105,12 +119,14 @@ function openOrCreate(): RunStore {
     return branch;
   }
   if (values.optimizer !== 'ga' && values.optimizer !== 'es') throw new Error('--optimizer doit valoir ga ou es');
+  const program = asked ?? 'walk';
   return RunStore.create({
     name,
     createdAt,
+    program,
     optimizer: values.optimizer,
     population: Number(values.population),
-    trials: Number(values.trials),
+    trials: trialsFor(program),
     seed: Number(values.seed),
     sizes: LEG_SIZES,
   });

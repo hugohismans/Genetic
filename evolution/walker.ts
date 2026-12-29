@@ -51,6 +51,11 @@ export class Walker {
     this.network = new Network(LEG_SIZES, weights);
   }
 
+  /** Remet l'horloge interne à zéro. */
+  restart(): void {
+    this.decisions = 0;
+  }
+
   /** À appeler tous les `STEPS_PER_DECISION` pas. */
   decide(): void {
     const x = this.input;

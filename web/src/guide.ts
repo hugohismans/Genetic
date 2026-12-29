@@ -5,6 +5,8 @@ import type { Rng } from '../../sim/rng.ts';
 const REACH = 4;
 const ARRIVED = 0.45;
 const SPEED = 0.65;
+/** Au bout de ce temps, un but choisi au hasard est abandonné : il est peut-être derrière un obstacle. */
+const PATIENCE = 14;
 
 /**
  * Traduit un drapeau posé sur le plateau en ordre pour les jambes : un cap et une vitesse.
@@ -14,6 +16,8 @@ export class Guide {
   readonly flag = { x: 0, z: 0 };
   private readonly rng: Rng;
   private chosenByHand = false;
+  private giveUpAt = PATIENCE;
+  private moved = false;
 
   constructor(rng: Rng) {
     this.rng = rng;
@@ -26,8 +30,9 @@ export class Guide {
     this.chosenByHand = true;
   }
 
-  update(biped: Biped, command: Command): void {
+  update(biped: Biped, command: Command, time: number): void {
     const p = biped.bodies[0]!.translation();
+    if (!this.chosenByHand && time > this.giveUpAt) this.wander();
     let dx = this.flag.x - p.x;
     let dz = this.flag.z - p.z;
     if (Math.hypot(dx, dz) < ARRIVED) {
@@ -40,11 +45,16 @@ export class Guide {
       dx = this.flag.x - p.x;
       dz = this.flag.z - p.z;
     }
+    if (this.moved) {
+      this.moved = false;
+      this.giveUpAt = time + PATIENCE;
+    }
     command.heading = Math.atan2(dx, dz);
     command.speed = SPEED;
   }
 
   private wander(): void {
+    this.moved = true;
     const angle = this.rng.range(0, 2 * Math.PI);
     const distance = REACH * Math.sqrt(this.rng.range(0.15, 1));
     this.flag.x = distance * Math.sin(angle);

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { hillPoints } from '../../sim/ramp.ts';
 import type { RigidBody } from '../../sim/rapier.ts';
-import { CRATE_HALF, DT, GROUND_RADIUS, type Simulation } from '../../sim/simulation.ts';
+import { CRATE_HALF, DT, GROUND_RADIUS, PLAYGROUND_HILL, type Simulation } from '../../sim/simulation.ts';
 import { CreatureView, HIDER_COLOR } from './creature.ts';
 
 /** Hauteur à laquelle un objet saisi flotte au-dessus de sa position de départ. */
@@ -107,7 +109,7 @@ export class Stage {
   }
 
   showFlag(x: number, z: number): void {
-    this.flag.position.set(x, 0, z);
+    this.flag.position.set(x, this.sim?.groundAt(x, z) ?? 0, z);
   }
 
   /** Part de la hauteur masquée en haut et en bas par l'interface : la scène se centre entre les deux. */
@@ -248,6 +250,18 @@ export class Stage {
       ring.receiveShadow = true;
       this.scene.add(ring);
     }
+
+    const points = hillPoints(PLAYGROUND_HILL);
+    const corners = Array.from({ length: points.length / 3 }, (_, i) => new THREE.Vector3().fromArray(points, i * 3));
+    const hill = new THREE.Mesh(
+      new ConvexGeometry(corners),
+      new THREE.MeshStandardMaterial({ color: 0x9b6cf0, roughness: 0.8 }),
+    );
+    hill.position.set(PLAYGROUND_HILL.x, 0, PLAYGROUND_HILL.z);
+    hill.rotation.y = PLAYGROUND_HILL.yaw;
+    hill.castShadow = true;
+    hill.receiveShadow = true;
+    this.scene.add(hill);
 
     for (const color of [0xff5a43, 0xffe08a]) {
       const size = CRATE_HALF * 2;

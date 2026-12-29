@@ -1,20 +1,19 @@
 /** Ce que le site lit d'un entraînement. */
 export interface PublishedRun {
   name: string;
+  program: string;
   createdAt: string;
   optimizer: string;
   population: number;
   sizes: number[];
   from?: { run: string; generation: number };
-  generations: number;
   champions: PublishedChampion[];
-  /** [génération, note du champion, part d'essais réussis]. */
-  curve: [number, number, number][];
 }
 
 export interface PublishedChampion {
   generation: number;
   lesson: string;
+  /** Notes à l'examen, le même pour tous les champions du fichier. */
   score: number;
   success: number;
   /** Float32 en base64. */

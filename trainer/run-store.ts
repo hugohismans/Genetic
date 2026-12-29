@@ -8,11 +8,14 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import type { ProgramId } from '../evolution/lessons.ts';
 import type { OptimizerState } from '../evolution/optimizer.ts';
 
 export interface RunConfig {
   name: string;
   createdAt: string;
+  /** Absent des tout premiers entraînements : c'était la marche. */
+  program?: ProgramId;
   optimizer: 'ga' | 'es';
   population: number;
   trials: number;
@@ -27,7 +30,7 @@ export interface JournalLine {
   lesson: string;
   mean: number;
   best: number;
-  /** Notes du champion à l'examen fixe (suivre une direction), quand il l'a passé. */
+  /** Notes du champion à l'examen fixe du programme, quand il l'a passé. */
   champion?: { score: number; success: number; fell: number; tracking: number };
 }
 

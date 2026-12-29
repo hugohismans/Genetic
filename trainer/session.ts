@@ -1,19 +1,16 @@
 import { Network } from '../evolution/network.ts';
 import { EvolutionStrategy, GeneticAlgorithm, restoreOptimizer, type Optimizer } from '../evolution/optimizer.ts';
-import { LESSONS, type LessonId, type TrialResult } from '../evolution/walk-trial.ts';
+import { PROGRAMS, type Program } from '../evolution/lessons.ts';
 import type { Rng } from '../sim/rng.ts';
 import type { Pool } from './pool.ts';
 import type { JournalLine, RunStore } from './run-store.ts';
 
 const CHECK_EVERY = 10;
-const CHECK_TRIALS = 32;
+const CHECK_TRIALS = 40;
 /** Graines réservées au contrôle, jamais vues à l'entraînement. */
 const CHECK_SEED = 1_000_000_000;
 
-/** Le même examen à toutes les générations, quelle que soit la leçon : la courbe reste comparable. */
-const EXAM = { lesson: 'steer', seconds: 12 } as const;
-
-const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+export const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 /** Dense au début, quand tout change, puis de plus en plus espacé. La génération 0 en fait partie. */
 export function isArchived(generation: number): boolean {
@@ -27,6 +24,7 @@ export function isArchived(generation: number): boolean {
 export class Session {
   generation: number;
   lesson: number;
+  private readonly program: Program;
   private readonly optimizer: Optimizer;
   private readonly store: RunStore;
   private readonly pool: Pool;
@@ -35,6 +33,7 @@ export class Session {
   constructor(store: RunStore, pool: Pool) {
     this.store = store;
     this.pool = pool;
+    this.program = PROGRAMS[store.config.program ?? 'walk'];
     if (store.checkpointGenerations().length > 0) {
       const point = store.loadCheckpoint();
       this.generation = point.generation;
@@ -54,8 +53,9 @@ export class Session {
   }
 
   async advance(): Promise<JournalLine> {
-    const { generation, optimizer, store } = this;
-    const lesson = LESSONS[this.lesson]!;
+    const { generation, optimizer, store, pool } = this;
+    const { lessons, exam } = this.program;
+    const lesson = lessons[this.lesson]!;
     const task = { lesson: lesson.id, seconds: lesson.seconds };
     const { trials, seed } = store.config;
 
@@ -63,16 +63,16 @@ export class Session {
     let passed = false;
     if (isArchived(generation) || generation % CHECK_EVERY === 0) {
       const champion = optimizer.champion();
-      line.champion = await this.check(champion, EXAM);
+      line.champion = await examine(pool, champion, exam);
       const lessonSuccess =
-        lesson.id === EXAM.lesson ? line.champion.success : (await this.check(champion, task)).success;
+        lesson.id === exam.lesson ? line.champion.success : (await examine(pool, champion, task)).success;
       passed = lessonSuccess >= lesson.passAt;
       if (isArchived(generation) || passed) store.saveChampion(generation, champion);
     }
 
     // Mêmes essais pour toute la génération, renouvelés à la suivante : ni chance, ni par-cœur.
     const seeds = Array.from({ length: trials }, (_, i) => (seed * 7919 + generation * trials + i) % CHECK_SEED);
-    const results = await this.pool.evaluate(optimizer.ask(), { ...task, seeds });
+    const results = await pool.evaluate(optimizer.ask(), { ...task, seeds });
     const scores = results.map((r) => mean(r.map((t) => t.score)));
     optimizer.tell(scores);
     line.mean = mean(scores);
@@ -80,7 +80,7 @@ export class Session {
     store.log(line);
 
     this.generation++;
-    if (passed && this.lesson < LESSONS.length - 1) this.lesson++;
+    if (passed && this.lesson < lessons.length - 1) this.lesson++;
     return line;
   }
 
@@ -91,15 +91,16 @@ export class Session {
       optimizer: this.optimizer.state(),
     });
   }
+}
 
-  private async check(weights: Float32Array, task: { lesson: LessonId; seconds: number }) {
-    const seeds = Array.from({ length: CHECK_TRIALS }, (_, i) => CHECK_SEED + i);
-    const results: TrialResult[] = await this.pool.examine(weights, { ...task, seeds });
-    return {
-      score: mean(results.map((r) => r.score)),
-      success: mean(results.map((r) => Number(r.success))),
-      fell: mean(results.map((r) => Number(r.fell))),
-      tracking: mean(results.map((r) => r.tracking)),
-    };
-  }
+/** Note un génome sur des graines réservées au contrôle. */
+export async function examine(pool: Pool, weights: Float32Array, exam: Program['exam']) {
+  const seeds = Array.from({ length: CHECK_TRIALS }, (_, i) => CHECK_SEED + i);
+  const results = await pool.examine(weights, { ...exam, seeds });
+  return {
+    score: mean(results.map((r) => r.score)),
+    success: mean(results.map((r) => Number(r.success))),
+    fell: mean(results.map((r) => Number(r.fell))),
+    tracking: mean(results.map((r) => r.tracking)),
+  };
 }
