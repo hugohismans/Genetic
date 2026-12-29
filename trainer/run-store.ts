@@ -80,7 +80,9 @@ export class RunStore {
 
   static open(name: string): RunStore {
     if (!RunStore.exists(name)) throw new Error(`Aucun entraînement « ${name} » dans ${RUNS}/.`);
-    return new RunStore(JSON.parse(readFileSync(join(RUNS, name, 'run.json'), 'utf8')) as RunConfig);
+    const config = JSON.parse(readFileSync(join(RUNS, name, 'run.json'), 'utf8')) as RunConfig;
+    // Le dossier fait foi : une copie renommée ne doit pas rouvrir l'original.
+    return new RunStore({ ...config, name });
   }
 
   log(line: JournalLine): void {
