@@ -7,7 +7,7 @@ import { headingOf, Walker, type Command } from './walker.ts';
 export const LESSONS = [
   { id: 'stand', label: 'Tenir debout', seconds: 8, passAt: 0.8 },
   { id: 'walk', label: 'Avancer', seconds: 8, passAt: 0.8 },
-  { id: 'steer', label: 'Suivre une direction', seconds: 12, passAt: 0.8 },
+  { id: 'steer', label: 'Suivre une direction', seconds: 12, passAt: 0.9 },
   { id: 'shove', label: 'Encaisser des poussées', seconds: 12, passAt: 1.1 },
 ] as const;
 export type LessonId = (typeof LESSONS)[number]['id'];
@@ -79,7 +79,7 @@ export function runWalkTrial(
     orders.update(time, walker.command);
     if (time >= nextShove) {
       const side = rng.range(0, 2 * Math.PI);
-      const force = rng.range(4, 12);
+      const force = rng.range(2, 8);
       biped.shove(force * Math.sin(side), force * Math.cos(side));
       nextShove = time + rng.range(2, 4);
     }
