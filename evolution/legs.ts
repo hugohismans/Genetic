@@ -20,7 +20,7 @@ export class Legs {
   constructor(biped: Biped, walkWeights: Float32Array, riseWeights?: Float32Array) {
     this.biped = biped;
     this.walker = new Walker(biped, walkWeights);
-    this.riser = riseWeights && new Walker(biped, riseWeights);
+    this.riser = riseWeights && new Walker(biped, riseWeights, 'full');
     this.command = this.walker.command;
   }
 

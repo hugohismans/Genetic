@@ -15,16 +15,19 @@ export function runRiseTrial(weights: Float32Array, seed: number, seconds: numbe
   biped.shove(28 * Math.sin(side), 28 * Math.cos(side));
   for (let i = 0; i < 80; i++) world.step();
 
-  const walker = new Walker(biped, weights);
+  const walker = new Walker(biped, weights, 'full');
   const total = Math.round(seconds / (DT * STEPS_PER_DECISION));
   const last = 1 / (DT * STEPS_PER_DECISION);
   let reward = 0;
   let steady = 0;
+  let highest = 0;
   for (let i = 0; i < total; i++) {
     walker.decide();
     for (let s = 0; s < STEPS_PER_DECISION; s++) world.step();
-    const height = Math.min(1, biped.torsoHeight() / TORSO_Y);
+    // Hauteur au-dessus des pieds : assis, les pieds devant soi, on n'a encore rien gagné.
+    const height = Math.max(0, Math.min(1, biped.stature() / TORSO_Y));
     const standing = biped.isStanding();
+    highest = Math.max(highest, height * Math.max(0, biped.uprightness()));
     steady = standing ? steady + 1 : 0;
     const v = biped.bodies[0]!.linvel();
     const drift = Math.min(1, Math.hypot(v.x, v.y, v.z));
@@ -32,5 +35,5 @@ export function runRiseTrial(weights: Float32Array, seed: number, seconds: numbe
   }
   world.free();
   const success = steady >= last;
-  return { score: reward / total, fell: !success, tracking: steady / total, success };
+  return { score: reward / total + highest, fell: !success, tracking: steady / total, success };
 }

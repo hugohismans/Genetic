@@ -9,6 +9,7 @@ import {
   PARTS,
   REST,
   TORSO_Y,
+  stopsOf,
   type PartSpec,
 } from './spec.ts';
 
@@ -104,7 +105,7 @@ export class Biped {
     MOTORS.forEach((m) => {
       const joint = this.joints[m.joint]!;
       const raw = rawOf(joint);
-      raw.jointSetLimits(joint.handle, ANG_X + m.axis, m.min, m.max);
+      raw.jointSetLimits(joint.handle, ANG_X + m.axis, ...stopsOf(m));
       raw.jointConfigureMotorModel(joint.handle, ANG_X + m.axis, FORCE_BASED);
       raw.jointSetMotorMaxForce(joint.handle, ANG_X + m.axis, m.maxTorque);
     });
@@ -120,7 +121,8 @@ export class Biped {
     for (let i = 0; i < MOTOR_COUNT; i++) {
       const m = MOTORS[i]!;
       const joint = this.joints[m.joint]!;
-      const target = Math.min(m.max, Math.max(m.min, targets[i]!));
+      const [min, max] = stopsOf(m);
+      const target = Math.min(max, Math.max(min, targets[i]!));
       rawOf(joint).jointConfigureMotorPosition(
         joint.handle,
         ANG_X + m.axis,

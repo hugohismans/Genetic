@@ -94,8 +94,11 @@ export interface MotorSpec {
   joint: number;
   /** 0 = X (balancer avant/arrière), 1 = Y (pivoter), 2 = Z (écarter). */
   axis: 0 | 1 | 2;
+  /** Amplitude utilisée pour marcher. */
   min: number;
   max: number;
+  /** Butées du corps, plus larges : elles permettent de s'accroupir à fond. */
+  stops?: readonly [number, number];
   maxTorque: number;
   stiffness: number;
   damping: number;
@@ -124,7 +127,7 @@ const legMotors = (side: 'L' | 'R', firstJoint: number): MotorSpec[] => {
   const outward: [number, number] = side === 'L' ? [-0.25, 0.7] : [-0.7, 0.25];
   const hip = { joint: firstJoint, maxTorque: 70, stiffness: 270, damping: 13 };
   return [
-    { ...hip, name: `hipPitch${side}`, axis: 0, min: -1.5, max: 0.7 },
+    { ...hip, name: `hipPitch${side}`, axis: 0, min: -1.5, max: 0.7, stops: [-2.4, 0.7] },
     { ...hip, name: `hipYaw${side}`, axis: 1, min: -0.5, max: 0.5, maxTorque: 35 },
     { ...hip, name: `hipRoll${side}`, axis: 2, min: outward[0], max: outward[1] },
     {
@@ -133,6 +136,7 @@ const legMotors = (side: 'L' | 'R', firstJoint: number): MotorSpec[] => {
       axis: 0,
       min: 0,
       max: 2,
+      stops: [0, 2.6],
       maxTorque: 60,
       stiffness: 240,
       damping: 10,
@@ -143,6 +147,7 @@ const legMotors = (side: 'L' | 'R', firstJoint: number): MotorSpec[] => {
       axis: 0,
       min: -0.7,
       max: 0.7,
+      stops: [-1, 0.9],
       maxTorque: 35,
       stiffness: 200,
       damping: 8,
@@ -151,6 +156,7 @@ const legMotors = (side: 'L' | 'R', firstJoint: number): MotorSpec[] => {
 };
 
 export const MOTORS: readonly MotorSpec[] = [...legMotors('L', 0), ...legMotors('R', 3)];
+export const stopsOf = (m: MotorSpec): readonly [number, number] => m.stops ?? [m.min, m.max];
 export const MOTOR_COUNT = MOTORS.length;
 
 /** Posture debout, genoux à peine fléchis, dans l'ordre de `MOTORS`. */

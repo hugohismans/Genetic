@@ -1,6 +1,6 @@
 import { PROPRIOCEPTION_SIZE, type Biped } from '../sim/biped.ts';
 import { DT, STEPS_PER_DECISION } from '../sim/simulation.ts';
-import { MOTORS, MOTOR_COUNT, STAND_POSE } from '../sim/spec.ts';
+import { MOTORS, MOTOR_COUNT, STAND_POSE, stopsOf } from '../sim/spec.ts';
 import { Network } from './network.ts';
 
 /** Ce qu'on demande aux jambes : un cap dans le monde (0 = +Z) et une vitesse en m/s. */
@@ -44,10 +44,13 @@ export class Walker {
   private readonly mirrored = new Float32Array(INPUTS);
   private readonly other = new Float32Array(MOTOR_COUNT);
   private readonly targets = new Float32Array(MOTOR_COUNT);
+  private readonly ranges: readonly (readonly [number, number])[];
   private decisions = 0;
 
-  constructor(biped: Biped, weights: Float32Array) {
+  /** `range` : la marche garde une amplitude modérée, le relevé va jusqu'aux butées. */
+  constructor(biped: Biped, weights: Float32Array, range: 'walk' | 'full' = 'walk') {
     this.biped = biped;
+    this.ranges = MOTORS.map((m) => (range === 'full' ? stopsOf(m) : [m.min, m.max]));
     this.network = new Network(LEG_SIZES, weights);
   }
 
@@ -79,10 +82,10 @@ export class Walker {
     action.set(this.network.forward(x));
     for (let i = 0; i < MOTOR_COUNT; i++) {
       action[i] = 0.5 * (action[i]! + SIGN[i % 5]! * other[(i + 5) % MOTOR_COUNT]!);
-      const m = MOTORS[i]!;
+      const [min, max] = this.ranges[i]!;
       const rest = STAND_POSE[i]!;
       const a = action[i]!;
-      this.targets[i] = rest + (a > 0 ? a * (m.max - rest) : a * (rest - m.min));
+      this.targets[i] = rest + (a > 0 ? a * (max - rest) : a * (rest - min));
     }
     this.biped.setTargets(this.targets);
   }
