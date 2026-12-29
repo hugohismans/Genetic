@@ -82,7 +82,7 @@ while (session.generation < target && !stopping) {
       `réussite ${percent(line.champion.success).padStart(5)}  ${pace.toFixed(1)} s/gén.`,
   );
 }
-session.save();
+session.save(true);
 console.log(`Sauvegardé à la génération ${session.generation}. Copie des champions pour le site…`);
 await publishRun(store, pool);
 await pool.close();

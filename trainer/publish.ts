@@ -15,13 +15,14 @@ const TARGET = 'web/public/training';
 export async function publishRun(store: RunStore, pool: Pool): Promise<void> {
   const { config } = store;
   const program = config.program ?? 'walk';
-  const lessons = new Map(store.journal().map((l) => [l.generation, l.lesson]));
+  const journal = store.journal();
+  const lessons = new Map(journal.map((l) => [l.generation, l.lesson]));
   const champions: PublishedChampion[] = [];
   for (const { generation, weights } of store.champions()) {
     const { score, success } = await examine(pool, weights, PROGRAMS[program].exam);
     champions.push({
       generation,
-      lesson: lessons.get(generation) ?? '',
+      lesson: lessons.get(generation) ?? journal.at(-1)?.lesson ?? '',
       score: round(score),
       success: round(success),
       weights: Buffer.from(weights.buffer, weights.byteOffset, weights.byteLength).toString('base64'),

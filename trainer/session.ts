@@ -84,7 +84,9 @@ export class Session {
     return line;
   }
 
-  save(): void {
+  /** Sauvegarde complète, et archive du champion du moment : le site montre toujours le dernier. */
+  save(final = false): void {
+    if (final) this.store.saveChampion(this.generation, this.optimizer.champion());
     this.store.saveCheckpoint({
       generation: this.generation,
       lesson: this.lesson,
