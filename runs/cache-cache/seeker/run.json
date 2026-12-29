@@ -1,0 +1,15 @@
+{
+  "name": "cache-cache/seeker",
+  "createdAt": "2026-12-29T17:39:19.408Z",
+  "role": "seeker",
+  "sketch": 2000,
+  "optimizer": "es",
+  "population": 128,
+  "trials": 8,
+  "seed": 1,
+  "sizes": [
+    31,
+    24,
+    10
+  ]
+}
