@@ -4,8 +4,12 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { hillPoints } from '../../sim/ramp.ts';
 import type { RigidBody } from '../../sim/rapier.ts';
+import type { Match } from '../../evolution/match.ts';
+import { ARENA_HALF, WALL_HEIGHT } from '../../sim/arena.ts';
+import type { Scene } from '../../sim/scene.ts';
 import { CRATE_HALF, DT, GROUND_RADIUS, PLAYGROUND_HILL, type Simulation } from '../../sim/simulation.ts';
-import { CreatureView, HIDER_COLOR } from './creature.ts';
+import { CreatureView, HIDER_COLOR, SEEKER_COLOR, type Mood } from './creature.ts';
+import { GazeView } from './gaze.ts';
 
 /** Hauteur à laquelle un objet saisi flotte au-dessus de sa position de départ. */
 const LIFT = 0.45;
@@ -21,10 +25,14 @@ interface Tracked {
   toQ: THREE.Quaternion;
 }
 
+const WALL = new THREE.MeshStandardMaterial({ color: 0x9b6cf0, roughness: 0.8 });
+
 /** Fait avancer une simulation à pas fixe, la dessine et permet de la manipuler. */
 export class Stage {
   speed = 1;
   paused = false;
+  /** Montrer les champs de vision. */
+  gazing = true;
   onFrame: (() => void) | undefined;
   /** Un appui bref sur le plateau, en coordonnées du sol. */
   onTap: ((x: number, z: number) => void) | undefined;
@@ -33,19 +41,26 @@ export class Stage {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.1, 80);
   private readonly controls: OrbitControls;
-  private readonly creature = new CreatureView(HIDER_COLOR);
+  private readonly creatures = [new CreatureView(HIDER_COLOR), new CreatureView(SEEKER_COLOR)] as const;
+  private readonly moods: Mood[] = ['calm', 'calm'];
+  private readonly gazes = [new GazeView(HIDER_COLOR), new GazeView(SEEKER_COLOR)] as const;
+  private readonly playground = new THREE.Group();
+  private readonly arena = new THREE.Group();
+  /** Murs du tour, avec leur côté extérieur : on cache ceux qui bouchent la vue. */
+  private border: { mesh: THREE.Mesh; out: THREE.Vector3 }[] = [];
+  private inner = new THREE.Group();
   private readonly crates: THREE.Mesh[] = [];
   private readonly ray = new THREE.Raycaster();
   private readonly dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly dragPoint = new THREE.Vector3();
   private readonly resizer: ResizeObserver;
-  private sim: Simulation | undefined;
+  private sim: Scene | undefined;
   private tracked: Tracked[] = [];
   private debt = 0;
+  private framed: 'playground' | 'arena' | undefined;
   private shift = 0.09;
   private last = 0;
   private pointer: number | null = null;
-  private holdsCreature = false;
   private tap: { id: number; x: number; y: number; at: number } | null = null;
   private readonly flag = buildFlag();
 
@@ -69,21 +84,56 @@ export class Stage {
     this.controls.target.set(0, 0.45, 0);
     this.controls.enableDamping = true;
     this.controls.minDistance = 2.5;
-    this.controls.maxDistance = 22;
+    this.controls.maxDistance = 34;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
 
+    this.buildLights();
     this.buildPlayground();
-    this.scene.add(this.flag);
-    this.scene.add(...this.creature.parts);
+    this.buildArena();
+    this.scene.add(this.playground, this.arena);
+    for (const c of this.creatures) this.scene.add(...c.parts);
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(canvas.parentElement!);
     this.resize();
-    this.frameCamera();
     this.renderer.setAnimationLoop((now) => this.frame(now));
   }
 
-  load(sim: Simulation): void {
+  /** Le plateau de la marche. */
+  showPlayground(sim: Simulation): void {
+    this.playground.visible = true;
+    this.arena.visible = false;
+    this.frameCamera('playground');
+    this.load(sim);
+  }
+
+  /** L'arène du cache-cache, avec les murs de cette partie. */
+  showArena(match: Match): void {
+    this.playground.visible = false;
+    this.arena.visible = true;
+    for (const wall of this.inner.children as THREE.Mesh[]) wall.geometry.dispose();
+    this.inner.clear();
+    for (const { x, z, halfX, halfZ, height } of match.layout.walls) {
+      if (Math.abs(x) > ARENA_HALF || Math.abs(z) > ARENA_HALF) continue;
+      const wall = new THREE.Mesh(new RoundedBoxGeometry(halfX * 2, height, halfZ * 2, 3, 0.05), WALL);
+      wall.position.set(x, height / 2, z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      this.inner.add(wall);
+    }
+    this.frameCamera('arena');
+    this.load(match);
+  }
+
+  /** Met à jour les regards et les visages de la partie. */
+  showHunt(match: Match): void {
+    const { preparing, spotted, over } = match.referee;
+    this.moods[1] = preparing ? 'blind' : 'calm';
+    this.gazes[0].update(match.hider, match.space, this.gazing, false);
+    this.gazes[1].update(match.seeker, match.space, this.gazing && !preparing, spotted && !over);
+  }
+
+  private load(sim: Scene): void {
     this.drop();
     this.sim?.dispose();
     this.sim = sim;
@@ -103,9 +153,14 @@ export class Stage {
       return item;
     };
     this.tracked = [
-      ...sim.biped.bodies.map((body, i) => track(body, this.creature.parts[i]!)),
+      ...sim.bipeds.flatMap((b, who) => b.bodies.map((body, i) => track(body, this.creatures[who]!.parts[i]!))),
       ...sim.crates.map((body, i) => track(body, this.crates[i]!)),
     ];
+    this.creatures[1].visible = sim.bipeds.length > 1;
+  }
+
+  get isHolding(): boolean {
+    return this.sim?.isHolding ?? false;
   }
 
   showFlag(x: number, z: number): void {
@@ -148,8 +203,10 @@ export class Stage {
       t.view.position.lerpVectors(t.fromP, t.toP, blend);
       t.view.quaternion.slerpQuaternions(t.fromQ, t.toQ, blend);
     }
-    this.creature.animateFace(now / 1000, this.holdsCreature);
+    const held = this.sim?.heldCreature;
+    this.creatures.forEach((c, i) => c.animateFace(now / 1000, held && held === this.sim?.bipeds[i] ? 'held' : this.moods[i]!));
     this.controls.update();
+    for (const { mesh, out } of this.border) mesh.visible = this.camera.position.dot(out) < ARENA_HALF;
     this.renderer.render(this.scene, this.camera);
     this.onFrame?.();
   }
@@ -179,7 +236,6 @@ export class Stage {
       return;
     }
     this.pointer = event.pointerId;
-    this.holdsCreature = this.sim.holdsCreature;
     this.controls.enabled = false;
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.style.cursor = 'grabbing';
@@ -212,12 +268,11 @@ export class Stage {
   private drop(): void {
     this.sim?.release();
     this.pointer = null;
-    this.holdsCreature = false;
     this.controls.enabled = true;
     this.canvas.style.cursor = '';
   }
 
-  private buildPlayground(): void {
+  private buildLights(): void {
     this.scene.add(new THREE.HemisphereLight(0xfff6df, 0x5a9c6a, 1.7));
     const sun = new THREE.DirectionalLight(0xffffff, 2.6);
     sun.position.set(4, 9, 5);
@@ -228,7 +283,37 @@ export class Stage {
     const half = GROUND_RADIUS + 0.5;
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, far: 25 });
     this.scene.add(sun);
+  }
 
+  private buildArena(): void {
+    const side = 2 * ARENA_HALF + 0.32;
+    const slab = (size: number, height: number, y: number, color: number) => {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(size, height, size),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.9 }),
+      );
+      mesh.position.y = y;
+      mesh.receiveShadow = true;
+      this.arena.add(mesh);
+    };
+    slab(side, 0.5, -0.25, 0x3fae74);
+    slab(side + 0.5, 0.35, -0.5, 0xd9573c);
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const mesh = new THREE.Mesh(
+        new RoundedBoxGeometry(x ? 0.16 : side, WALL_HEIGHT, x ? side : 0.16, 3, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0xfff3d6, roughness: 0.85 }),
+      );
+      mesh.position.set(x * (ARENA_HALF + 0.08), WALL_HEIGHT / 2, z * (ARENA_HALF + 0.08));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.border.push({ mesh, out: new THREE.Vector3(x, 0, z) });
+      this.arena.add(mesh);
+    }
+    this.arena.add(this.inner, ...this.gazes.map((g) => g.mesh));
+  }
+
+  private buildPlayground(): void {
+    this.playground.add(this.flag);
     const board = (radius: number, height: number, y: number, color: number) => {
       const mesh = new THREE.Mesh(
         new THREE.CylinderGeometry(radius, radius, height, 96),
@@ -236,7 +321,7 @@ export class Stage {
       );
       mesh.position.y = y;
       mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      this.playground.add(mesh);
     };
     board(GROUND_RADIUS, 0.5, -0.25, 0x3fae74);
     board(GROUND_RADIUS + 0.25, 0.35, -0.5, 0xd9573c);
@@ -248,7 +333,7 @@ export class Stage {
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.004;
       ring.receiveShadow = true;
-      this.scene.add(ring);
+      this.playground.add(ring);
     }
 
     const points = hillPoints(PLAYGROUND_HILL);
@@ -261,7 +346,7 @@ export class Stage {
     hill.rotation.y = PLAYGROUND_HILL.yaw;
     hill.castShadow = true;
     hill.receiveShadow = true;
-    this.scene.add(hill);
+    this.playground.add(hill);
 
     for (const color of [0xff5a43, 0xffe08a]) {
       const size = CRATE_HALF * 2;
@@ -272,7 +357,7 @@ export class Stage {
       crate.castShadow = true;
       crate.receiveShadow = true;
       this.crates.push(crate);
-      this.scene.add(crate);
+      this.playground.add(crate);
     }
   }
 
@@ -285,11 +370,17 @@ export class Stage {
     this.camera.setViewOffset(w, h, 0, h * this.shift, w, h);
   }
 
-  /** Tout le plateau en paysage ; en vertical, on se rapproche de la créature et des caisses. */
-  private frameCamera(): void {
-    const distance = this.camera.aspect > 1 ? 14 : 13;
+  /** Cadre tout le décor. L'arène se regarde de plus haut, pour voir derrière les murs. */
+  private frameCamera(decor: 'playground' | 'arena'): void {
+    if (this.framed === decor) return;
+    this.framed = decor;
+    const wide = this.camera.aspect > 1;
+    const [direction, distance] =
+      decor === 'arena'
+        ? ([wide ? [0.3, 1.25, 1] : [0.12, 1.7, 1], wide ? 20 : Math.min(32, 15.5 / this.camera.aspect)] as const)
+        : ([[0.42, 0.55, 1], wide ? 14 : 13] as const);
     this.camera.position
-      .set(0.42, 0.55, 1)
+      .set(direction[0]!, direction[1]!, direction[2]!)
       .normalize()
       .multiplyScalar(distance)
       .add(this.controls.target);

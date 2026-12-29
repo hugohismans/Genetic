@@ -21,6 +21,17 @@ export function toLocal(out: V3, q: Quat, x: number, y: number, z: number): V3 {
   return out;
 }
 
+/** v, donné dans le repère de q, exprimé dans le monde. */
+export function toWorld(out: V3, q: Quat, x: number, y: number, z: number): V3 {
+  const tx = 2 * (q.y * z - q.z * y);
+  const ty = 2 * (q.z * x - q.x * z);
+  const tz = 2 * (q.x * y - q.y * x);
+  out.x = x + q.w * tx + (q.y * tz - q.z * ty);
+  out.y = y + q.w * ty + (q.z * tx - q.x * tz);
+  out.z = z + q.w * tz + (q.x * ty - q.y * tx);
+  return out;
+}
+
 /** Rotation de b vue depuis a, en vecteur axe × angle (composantes ≈ angles des moteurs). */
 export function relativeRotation(out: V3, a: Quat, b: Quat): V3 {
   let w = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;

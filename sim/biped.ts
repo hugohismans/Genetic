@@ -12,6 +12,7 @@ import {
   stopsOf,
   type PartSpec,
 } from './spec.ts';
+import { CREATURE_GROUPS } from './vision.ts';
 
 /**
  * Accès par axe aux moteurs et limites. En 0.21, les limites d'une rotule n'ont pas d'équivalent
@@ -277,5 +278,5 @@ function colliderFor(part: PartSpec) {
             shape.half[2] - shape.round,
             shape.round,
           );
-  return desc.setTranslation(...part.offset).setMass(part.mass).setFriction(1).setRestitution(0);
+  return desc.setTranslation(...part.offset).setMass(part.mass).setFriction(1).setRestitution(0).setCollisionGroups(CREATURE_GROUPS);
 }

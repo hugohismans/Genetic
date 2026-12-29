@@ -1,52 +1,35 @@
 import { Worker } from 'node:worker_threads';
-import type { TrialResult } from '../evolution/lessons.ts';
-import type { Job, JobResult } from './walk-worker.ts';
 
-type Task = Omit<Job, 'id'>;
-type Trials = Omit<Task, 'genomes'>;
+/** Message d'un fil : la réponse à la tâche `id`. */
+export interface Reply<R> {
+  id: number;
+  result: R;
+}
 
-const CHUNK = 4;
-
-/** Répartit les essais sur plusieurs fils. Les résultats ne dépendent pas de la répartition. */
-export class Pool {
+/** Répartit des tâches indépendantes sur plusieurs fils. Le résultat ne dépend pas de la répartition. */
+export class Pool<Task, Result> {
   private readonly workers: Worker[];
 
-  constructor(threads: number) {
-    this.workers = Array.from({ length: threads }, () => new Worker(new URL('./walk-worker.ts', import.meta.url)));
-  }
-
-  /** Tous les génomes sur les mêmes graines. */
-  async evaluate(genomes: Float32Array[], trials: Trials): Promise<TrialResult[][]> {
-    const tasks: Task[] = [];
-    for (let i = 0; i < genomes.length; i += CHUNK) {
-      tasks.push({ ...trials, genomes: genomes.slice(i, i + CHUNK) });
-    }
-    return (await this.run(tasks)).flat();
-  }
-
-  /** Un seul génome sur beaucoup de graines. */
-  async examine(genome: Float32Array, trials: Trials): Promise<TrialResult[]> {
-    const tasks: Task[] = [];
-    for (let i = 0; i < trials.seeds.length; i += CHUNK) {
-      tasks.push({ ...trials, genomes: [genome], seeds: trials.seeds.slice(i, i + CHUNK) });
-    }
-    return (await this.run(tasks)).flat(2);
+  constructor(threads: number, script: URL, workerData?: unknown) {
+    this.workers = Array.from({ length: threads }, () => new Worker(script, { workerData }));
   }
 
   async close(): Promise<void> {
     await Promise.all(this.workers.map((w) => w.terminate()));
   }
 
-  private run(tasks: Task[]): Promise<TrialResult[][][]> {
-    const results: TrialResult[][][] = new Array(tasks.length);
+  /** Résultats dans l'ordre des tâches. */
+  run(tasks: readonly Task[]): Promise<Result[]> {
+    if (tasks.length === 0) return Promise.resolve([]);
+    const results: Result[] = new Array(tasks.length);
     let next = 0;
     let pending = tasks.length;
     return new Promise((resolve, reject) => {
       const feed = (worker: Worker) => {
-        if (next < tasks.length) worker.postMessage({ ...tasks[next]!, id: next++ } satisfies Job);
+        if (next < tasks.length) worker.postMessage({ id: next, task: tasks[next++] });
       };
-      const onMessage = this.workers.map((worker) => (reply: JobResult) => {
-        results[reply.id] = reply.results;
+      const onMessage = this.workers.map((worker) => (reply: Reply<Result>) => {
+        results[reply.id] = reply.result;
         if (--pending > 0) return feed(worker);
         stop();
         resolve(results);

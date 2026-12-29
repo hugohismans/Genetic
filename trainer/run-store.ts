@@ -9,6 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ProgramId } from '../evolution/lessons.ts';
+import type { Role } from '../sim/hide-and-seek.ts';
 import type { OptimizerState } from '../evolution/optimizer.ts';
 
 export interface RunConfig {
@@ -16,6 +17,10 @@ export interface RunConfig {
   createdAt: string;
   /** Absent des tout premiers entraînements : c'était la marche. */
   program?: ProgramId;
+  /** Espèce entraînée, pour le cache-cache. */
+  role?: Role;
+  /** Cache-cache : nombre de générations jouées avec des pions avant la vraie physique. */
+  sketch?: number;
   optimizer: 'ga' | 'es';
   population: number;
   trials: number;
@@ -34,6 +39,8 @@ export interface JournalLine {
   best: number;
   /** Notes du champion à l'examen fixe du programme, quand il l'a passé. */
   champion?: { score: number; success: number; fell: number; tracking: number };
+  /** Cache-cache : note du champion contre celui d'en face, puis contre les anciens. */
+  versus?: { now: number; old: number };
 }
 
 export interface Checkpoint {

@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import { PROGRAMS, type ProgramId } from '../evolution/lessons.ts';
 import { SITUATIONS } from '../evolution/walk-trial.ts';
 import { LEG_SIZES } from '../evolution/walker.ts';
-import { Pool } from './pool.ts';
+import { WalkPool } from './walk-pool.ts';
 import { publishRun } from './publish.ts';
 import { listRuns, RunStore } from './run-store.ts';
 import { Session } from './session.ts';
@@ -55,7 +55,7 @@ const trialsFor = (program: ProgramId) => Number(values.trials ?? (program === '
 
 const store = openOrCreate();
 const threads = values.threads ? Number(values.threads) : Math.max(1, availableParallelism() - 1);
-const pool = new Pool(threads);
+const pool = new WalkPool(threads);
 const session = new Session(store, pool);
 if (session.generation === 0) session.save();
 

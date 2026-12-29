@@ -1,0 +1,36 @@
+import { parentPort, workerData } from 'node:worker_threads';
+import type { LegWeights } from '../evolution/creature.ts';
+import { playMatch, playSketch } from '../evolution/match.ts';
+import type { Role } from '../sim/hide-and-seek.ts';
+import { initPhysics } from '../sim/rapier.ts';
+import type { Reply } from './pool.ts';
+
+export interface Fixture {
+  seed: number;
+  opponent: Float32Array;
+}
+
+export interface DuelTask {
+  role: Role;
+  genomes: Float32Array[];
+  /** Chaque génome joue toutes ces parties. */
+  fixtures: Fixture[];
+  /** Vraie physique, ou pions. */
+  real: boolean;
+}
+
+const legs = workerData as LegWeights;
+await initPhysics();
+parentPort!.on('message', ({ id, task }: { id: number; task: DuelTask }) => {
+  const { role, genomes, fixtures, real } = task;
+  const result = genomes.map((mine) => {
+    let sum = 0;
+    for (const { seed, opponent } of fixtures) {
+      const brains = role === 'hider' ? { hider: mine, seeker: opponent } : { hider: opponent, seeker: mine };
+      const hidden = (real ? playMatch(seed, brains, legs) : playSketch(seed, brains)).hider;
+      sum += role === 'hider' ? hidden : 1 - hidden;
+    }
+    return sum / fixtures.length;
+  });
+  parentPort!.postMessage({ id, result } satisfies Reply<number[]>);
+});

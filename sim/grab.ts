@@ -6,15 +6,20 @@ export interface Pick {
   point: V3;
 }
 
-/** Premier corps mobile sur le trajet du rayon. Un second essai plus large pardonne un doigt imprécis. */
-export function pick(world: World, origin: V3, dir: V3, maxDistance = 60): Pick | null {
+/**
+ * Premier corps mobile sur le trajet du rayon. Un second essai plus large pardonne un doigt imprécis.
+ * `through` : passe à travers le décor fixe, pour les murs que l'écran ne montre pas.
+ */
+export function pick(world: World, origin: V3, dir: V3, through = false): Pick | null {
   const R = physics();
+  const maxDistance = 60;
   const at = (t: number): V3 => ({
     x: origin.x + dir.x * t,
     y: origin.y + dir.y * t,
     z: origin.z + dir.z * t,
   });
-  const hit = world.castRay(new R.Ray(origin, dir), maxDistance, true);
+  const filter = through ? R.QueryFilterFlags.EXCLUDE_FIXED : undefined;
+  const hit = world.castRay(new R.Ray(origin, dir), maxDistance, true, filter);
   const direct = hit?.collider.parent();
   if (hit && direct?.isDynamic()) return { body: direct, point: at(hit.timeOfImpact) };
 

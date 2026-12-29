@@ -1,32 +1,41 @@
+<script module lang="ts">
+  export interface Series {
+    label: string;
+    color: string;
+    /** De 0 à 1 quand il y a plusieurs courbes. */
+    values: number[];
+  }
+  /** Une histoire à parcourir : une génération par arrêt, une ou plusieurs courbes. */
+  export interface Story {
+    generations: number[];
+    series: Series[];
+    /** Arrêts où l'entraînement a changé de leçon. */
+    marks: number[];
+    note?: (index: number) => string;
+  }
+</script>
+
 <script lang="ts">
-  import { PROGRAMS, type Lesson } from '../../evolution/lessons.ts';
-  import type { PublishedRun } from '../../evolution/published-run.ts';
+  let { story, index, onpick }: { story: Story; index: number; onpick: (index: number) => void } = $props();
 
-  let { run, index, onpick }: { run: PublishedRun; index: number; onpick: (index: number) => void } = $props();
-
-  const LESSONS: readonly Lesson[] = Object.values(PROGRAMS).flatMap((p) => p.lessons as readonly Lesson[]);
   const W = 1000;
   const H = 60;
-  const champions = $derived(run.champions);
-  const chosen = $derived(champions[index]!);
-  const last = $derived(Math.max(1, champions.at(-1)!.generation));
+  const { generations, series, marks } = $derived(story);
+  const chosen = $derived(generations[index]!);
+  const last = $derived(Math.max(1, generations.at(-1)!));
   // Racine carrée : les premières générations, où tout change, gardent de la place.
   const x = (generation: number) => Math.sqrt(generation / last) * W;
-  const top = $derived(Math.max(...champions.map((c) => c.score), 0.1));
-  const y = (score: number) => H - 6 - (Math.max(0, score) / top) * (H - 14);
-  const line = $derived(champions.map((c) => `${x(c.generation).toFixed(1)},${y(c.score).toFixed(1)}`).join(' '));
-  const starts = $derived(
-    champions.filter((c, i) => i > 0 && c.lesson !== champions[i - 1]!.lesson).map((c) => x(c.generation)),
-  );
-  const lesson = $derived(LESSONS.find((l) => l.id === chosen.lesson)?.label ?? '');
+  const top = $derived(Math.max(0.1, ...series.flatMap((s) => s.values)));
+  const y = (value: number) => H - 6 - (Math.max(0, value) / top) * (H - 14);
+  const line = (values: number[]) => values.map((v, i) => `${x(generations[i]!).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
 
   function nearest(event: PointerEvent): void {
     if (event.type === 'pointermove' && event.buttons === 0) return;
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const at = ((event.clientX - box.left) / box.width) * W;
     let best = 0;
-    champions.forEach((c, i) => {
-      if (Math.abs(x(c.generation) - at) < Math.abs(x(champions[best]!.generation) - at)) best = i;
+    generations.forEach((g, i) => {
+      if (Math.abs(x(g) - at) < Math.abs(x(generations[best]!) - at)) best = i;
     });
     if (best !== index) onpick(best);
   }
@@ -34,27 +43,36 @@
 
 <section aria-label="Historique de l'entraînement">
   <div class="read">
-    <strong>Génération {chosen.generation}</strong>
-    <span>Leçon : {lesson.toLowerCase()}. Examen : {Math.round(chosen.success * 100)} %</span>
+    <strong>Génération {chosen}</strong>
+    <span>
+      {#if series.length > 1}
+        {#each series as s (s.label)}<b style:background={s.color}></b>{s.label} {Math.round(s.values[index]! * 100)} %{/each}
+      {/if}
+      {story.note?.(index)}
+    </span>
   </div>
   <div class="plot" onpointerdown={nearest} onpointermove={nearest} role="presentation">
     <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true">
       <line class="base" x1="0" x2={W} y1={H - 6} y2={H - 6} />
-      {#each starts as s (s)}
-        <line class="lesson" x1={s} x2={s} y1="0" y2={H - 6} />
+      {#each marks as m (m)}
+        <line class="lesson" x1={x(generations[m]!)} x2={x(generations[m]!)} y1="0" y2={H - 6} />
       {/each}
-      <polyline points={line} />
-      <line class="cursor" x1={x(chosen.generation)} x2={x(chosen.generation)} y1="0" y2={H} />
+      {#each series as s (s.label)}
+        <polyline points={line(s.values)} style:stroke={s.color} />
+      {/each}
+      <line class="cursor" x1={x(chosen)} x2={x(chosen)} y1="0" y2={H} />
     </svg>
-    <i style:left="{x(chosen.generation) / 10}%" style:top="{(y(chosen.score) / H) * 100}%"></i>
+    {#each series as s (s.label)}
+      <i style:left="{x(chosen) / 10}%" style:top="{(y(s.values[index]!) / H) * 100}%" style:background={s.color}></i>
+    {/each}
   </div>
   <input
     type="range"
     min="0"
-    max={champions.length - 1}
+    max={generations.length - 1}
     value={index}
     aria-label="Génération affichée"
-    aria-valuetext="Génération {chosen.generation}"
+    aria-valuetext="Génération {chosen}"
     oninput={(e) => onpick(Number(e.currentTarget.value))}
   />
 </section>
@@ -80,6 +98,13 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
+  b {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin: 0 5px 0 12px;
+    border-radius: 50%;
+  }
   .plot {
     position: relative;
     height: 54px;
@@ -99,7 +124,6 @@
     vector-effect: non-scaling-stroke;
   }
   polyline {
-    stroke: var(--blue);
     stroke-width: 2;
     stroke-linejoin: round;
   }
@@ -121,7 +145,6 @@
     margin: -7px 0 0 -7px;
     border-radius: 50%;
     border: 2px solid var(--paper);
-    background: var(--blue);
     pointer-events: none;
   }
   input {

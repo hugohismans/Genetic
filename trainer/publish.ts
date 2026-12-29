@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROGRAMS } from '../evolution/lessons.ts';
 import type { PublishedChampion, PublishedRun } from '../evolution/published-run.ts';
-import type { Pool } from './pool.ts';
+import type { WalkPool } from './walk-pool.ts';
 import type { RunStore } from './run-store.ts';
 import { examine } from './session.ts';
 
@@ -12,7 +12,7 @@ const TARGET = 'web/public/training';
  * Copie l'historique d'un entraînement vers le site. Tous les champions repassent le même examen,
  * celui du programme en cours, même s'ils viennent d'une leçon plus ancienne.
  */
-export async function publishRun(store: RunStore, pool: Pool): Promise<void> {
+export async function publishRun(store: RunStore, pool: WalkPool): Promise<void> {
   const { config } = store;
   const program = config.program ?? 'walk';
   const journal = store.journal();

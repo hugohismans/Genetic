@@ -1,20 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Walker } from '../../evolution/walker.ts';
+  import type { MindView } from './minds.ts';
 
-  let { source }: { source: () => Walker | undefined } = $props();
+  let { view }: { view: MindView } = $props();
   let canvas: HTMLCanvasElement;
 
-  /** Groupes d'entrées, dans l'ordre où `Walker` les remplit. */
-  const SENSES: [string, number][] = [
-    ['Angles', 10],
-    ['Vitesses', 10],
-    ['Équilibre', 10],
-    ['Pieds', 2],
-    ['Horloge', 2],
-    ['Ordre', 3],
-  ];
-  const MUSCLES = ['Hanche', 'Pivot', 'Écart', 'Genou', 'Cheville'];
   const GAP = 0.9;
   const PLUS = '255, 201, 60';
   const MINUS = '110, 168, 255';
@@ -43,21 +33,24 @@
         const last = slots.at(-1)!;
         return slots.map((s) => ({ x, y: top + (span * s) / last }));
       };
-      const inputs: number[] = [];
-      SENSES.forEach(([, count], g) => {
-        for (let i = 0; i < count; i++) inputs.push(inputs.length + g * GAP);
-      });
-      const outputs = Array.from({ length: 10 }, (_, i) => i + (i >= 5 ? GAP : 0));
-      const hidden = Array.from({ length: 32 }, (_, i) => i);
+      const grouped = (counts: number[]) => {
+        const slots: number[] = [];
+        counts.forEach((count, g) => {
+          for (let i = 0; i < count; i++) slots.push(slots.length + g * GAP);
+        });
+        return slots;
+      };
+      const inputs = grouped(view.senses.map(([, count]) => count));
+      const outputs = grouped(view.outputs.map((names) => names.length));
+      const hidden = Array.from({ length: view.sizes[1]! }, (_, i) => i);
       columns = [spread(70, inputs), spread(width / 2, hidden), spread(width - 78, outputs)];
     };
 
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const walker = source();
-      if (!walker || width === 0) return;
-      const values = [walker.input, ...walker.network.layers.slice(0, -1), walker.action];
-      const { weights } = walker.network;
+      const mind = view.read();
+      if (!mind || width === 0) return;
+      const { values, weights } = mind;
       context.clearRect(0, 0, width, height);
 
       // Un trait par poids : son éclat est le signal qui y passe en ce moment (valeur × poids).
@@ -100,16 +93,15 @@
       context.textBaseline = 'middle';
       context.textAlign = 'right';
       let first = 0;
-      for (const [label, count] of SENSES) {
+      for (const [label, count] of view.senses) {
         const a = columns[0]![first]!;
         const b = columns[0]![first + count - 1]!;
         context.fillText(label, 60, (a.y + b.y) / 2);
         first += count;
       }
       context.textAlign = 'left';
-      columns[2]!.forEach((s, i) => {
-        context.fillText(`${MUSCLES[i % 5]} ${i < 5 ? 'G' : 'D'}`, s.x + 9, s.y);
-      });
+      const names = view.outputs.flat();
+      columns[2]!.forEach((s, i) => context.fillText(names[i]!, s.x + 9, s.y));
     };
 
     const observer = new ResizeObserver(layout);
@@ -125,7 +117,7 @@
 <figure>
   <canvas
     bind:this={canvas}
-    aria-label="Réseau de neurones en direct : 37 capteurs à gauche, 32 neurones au centre, 10 muscles à droite."
+    aria-label="Réseau de neurones en direct : {view.sizes[0]} entrées à gauche, {view.sizes[1]} neurones au centre, {view.sizes[2]} sorties à droite."
   ></canvas>
   <figcaption>
     <span class="plus"></span> pousse vers + <span class="minus"></span> pousse vers −

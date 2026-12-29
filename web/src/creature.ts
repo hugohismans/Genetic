@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { BODY_NAMES, HEAD, PARTS, type BodyName, type ShapeSpec } from '../../sim/spec.ts';
 
 export const HIDER_COLOR = 0x2f63f2;
+export const SEEKER_COLOR = 0xe8452c;
+
+export type Mood = 'calm' | 'held' | 'blind';
 
 export function geometryFor(shape: ShapeSpec): THREE.BufferGeometry {
   if (shape.kind === 'ball') return new THREE.SphereGeometry(shape.radius, 40, 28);
@@ -58,10 +61,15 @@ export class CreatureView {
     face.add(this.mouth);
   }
 
-  /** Purement décoratif : clignements, et bouche bée quand on le soulève. */
-  animateFace(time: number, held: boolean): void {
+  set visible(visible: boolean) {
+    for (const part of this.parts) part.visible = visible;
+  }
+
+  /** Clignements, bouche bée quand on le soulève, yeux fermés quand il compte. */
+  animateFace(time: number, mood: Mood): void {
+    const held = mood === 'held';
     if (time > this.nextBlink + 0.13) this.nextBlink = time + 1.5 + Math.random() * 3.5;
-    const lids = !held && time > this.nextBlink ? 0.08 : held ? 1.15 : 1;
+    const lids = mood === 'blind' ? 0.08 : !held && time > this.nextBlink ? 0.08 : held ? 1.15 : 1;
     for (const eye of this.eyes) eye.scale.set(held ? 1.15 : 1, lids, 1);
     const open = held ? 1.5 : 0.4;
     this.mouth.scale.y += (open - this.mouth.scale.y) * 0.25;

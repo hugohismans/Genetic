@@ -47,7 +47,7 @@ describe('main', () => {
     const crate = sim.crates[0]!;
     const { x, z } = crate.translation();
     expect(sim.grab({ x, y: 5, z }, down)).not.toBeNull();
-    expect(sim.holdsCreature).toBe(false);
+    expect(sim.heldCreature).toBeUndefined();
     sim.drag({ x: 2, y: 1.5, z: -2 });
     for (let i = 0; i < 240; i++) sim.step();
     expect(crate.translation().y).toBeGreaterThan(0.8);
@@ -62,7 +62,7 @@ describe('main', () => {
     const sim = new Simulation({ seed: 1, control: 'limp' });
     sim.step();
     expect(sim.grab({ x: 0, y: 5, z: 0.02 }, down)).not.toBeNull();
-    expect(sim.holdsCreature).toBe(true);
+    expect(sim.heldCreature).toBe(sim.biped);
     sim.drag({ x: 0, y: 2.5, z: 0 });
     for (let i = 0; i < 240; i++) sim.step();
     for (const body of sim.biped.bodies) expect(body.translation().y).toBeGreaterThan(0.5);

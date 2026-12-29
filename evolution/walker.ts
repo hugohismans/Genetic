@@ -22,6 +22,9 @@ const DECISION_DT = DT * STEPS_PER_DECISION;
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Cap d'une direction horizontale : 0 = vers +Z. */
+export const headingFrom = (d: { x: number; z: number }) => Math.atan2(d.x, d.z);
+
 /** Cap du torse : angle autour de la verticale, 0 = vers +Z. */
 export function headingOf(biped: Biped): number {
   const q = biped.bodies[0]!.rotation();

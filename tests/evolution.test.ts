@@ -11,7 +11,7 @@ import { Biped } from '../sim/biped.ts';
 import { initPhysics } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { createWorld } from '../sim/simulation.ts';
-import { Pool } from '../trainer/pool.ts';
+import { WalkPool } from '../trainer/walk-pool.ts';
 import { RunStore } from '../trainer/run-store.ts';
 import { isArchived, Session } from '../trainer/session.ts';
 
@@ -102,8 +102,8 @@ describe('entraînement', () => {
       seed: 1,
       sizes: LEG_SIZES,
     } as const;
-    const two = new Pool(2);
-    const three = new Pool(3);
+    const two = new WalkPool(2);
+    const three = new WalkPool(3);
     const whole = new Session(RunStore.create({ ...config, name: 'entier' }), two);
     for (let i = 0; i < 6; i++) await whole.advance();
 

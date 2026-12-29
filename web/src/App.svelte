@@ -1,60 +1,62 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { LegWeights } from '../../evolution/creature.ts';
+  import type { PublishedDuel } from '../../evolution/published-duel.ts';
   import { decodeWeights, type PublishedRun } from '../../evolution/published-run.ts';
-  import { Legs } from '../../evolution/legs.ts';
   import { initPhysics } from '../../sim/rapier.ts';
-  import { Simulation } from '../../sim/simulation.ts';
   import Brain from './Brain.svelte';
-  import { Guide } from './guide.ts';
+  import { HuntShow } from './hunt-show.svelte.ts';
+  import type { Show } from './show.ts';
   import { Stage } from './stage.ts';
   import Timeline from './Timeline.svelte';
+  import { WalkShow } from './walk-show.svelte.ts';
 
-  const SPEEDS = [0.25, 1, 3];
-  /** Temps laissé à une chute avant de relancer un essai, en secondes simulées. */
-  const REST = 2.5;
-  /** Au-delà, il ne se relèvera plus : on relance aussi. */
-  const RISE_LIMIT = 15;
+  const SPEEDS = [1, 3, 0.25];
 
   let canvas: HTMLCanvasElement;
   let height = $state(1);
   let headerHeight = $state(0);
   let footerHeight = $state(0);
   let stage = $state.raw<Stage>();
-  let sim: Simulation | undefined;
-  let legs: Legs | undefined;
-  let guide: Guide | undefined;
-  let run = $state.raw<PublishedRun>();
-  let riseWeights: Float32Array | undefined;
+  let shows = $state.raw<{ label: string; show: Show }[]>([]);
+  let chosen = $state(0);
+  const show = $derived(shows[chosen]?.show);
 
   let status = $state<'loading' | 'ready' | 'failed'>('loading');
-  let index = $state(0);
   let paused = $state(false);
   let speed = $state(1);
-  let upright = $state(0);
-  let posture = $state<'up' | 'down' | 'held'>('up');
-  let rising = $state(false);
+  let gazing = $state(true);
   let touched = $state(false);
   let showBrain = $state(false);
-  let since = 0;
-  let fellAt = 0;
-  let attempt = 0;
+  let mind = $state(0);
 
   onMount(() => {
     let gone = false;
     const load = async () => {
-      const [loaded, rise] = await Promise.all([fetchRun('legs'), fetchRun('rise'), initPhysics()]);
+      const [duel, run, rise, frozen] = await Promise.all([
+        fetchJson<PublishedDuel>('training/duel.json'),
+        fetchJson<PublishedRun>('training/legs.json'),
+        fetchJson<PublishedRun>('training/rise.json'),
+        fetchJson<Record<keyof LegWeights, { weights: string }>>('brains/legs.json'),
+        initPhysics(),
+      ]);
       if (gone) return;
-      riseWeights = decodeWeights(rise.champions.at(-1)!.weights);
-      run = loaded;
-      index = loaded.champions.length - 1;
+      const legs = { walk: decodeWeights(frozen.walk.weights), rise: decodeWeights(frozen.rise.weights) };
       const created = new Stage(canvas);
-      created.onFrame = watch;
+      shows = [
+        { label: 'Cache-cache', show: new HuntShow(created, duel, legs) },
+        { label: 'Marche', show: new WalkShow(created, run, decodeWeights(rise.champions.at(-1)!.weights)) },
+      ];
+      created.onFrame = () => {
+        if (created.isHolding) touched = true;
+        show?.watch();
+      };
       created.onTap = (x, z) => {
         touched = true;
-        guide?.place(x, z);
+        show?.tap(x, z);
       };
       stage = created;
-      restart();
+      show!.restart();
       status = 'ready';
     };
     load().catch((error: unknown) => {
@@ -67,62 +69,22 @@
     };
   });
 
-  async function fetchRun(name: string): Promise<PublishedRun> {
-    const response = await fetch(`./training/${name}.json`);
-    if (!response.ok) throw new Error(`Champions « ${name} » introuvables (${response.status})`);
-    return (await response.json()) as PublishedRun;
+  async function fetchJson<T>(path: string): Promise<T> {
+    const response = await fetch(`./${path}`);
+    if (!response.ok) throw new Error(`${path} introuvable (${response.status})`);
+    return (await response.json()) as T;
   }
 
   $effect(() => {
     stage?.setInsets(headerHeight / height, footerHeight / height);
   });
 
-  function restart(): void {
-    if (!stage || !run) return;
-    const champion = run.champions[index]!;
-    const weights = decodeWeights(champion.weights);
-    // Se relever est appris en dernier : les époques plus anciennes restent à terre.
-    const rise = champion.lesson === 'terrain' ? riseWeights : undefined;
-    sim = new Simulation({
-      seed: ++attempt,
-      control: (biped, rng) => {
-        const both = new Legs(biped, weights, rise);
-        const orders = new Guide(rng);
-        legs = both;
-        guide = orders;
-        return (_, time) => {
-          orders.update(biped, both.command, time);
-          both.decide();
-        };
-      },
-    });
-    stage.load(sim);
-    upright = 0;
-    since = 0;
-    posture = 'up';
-  }
-
-  function watch(): void {
-    if (!sim || !guide) return;
-    stage!.showFlag(guide.flag.x, guide.flag.z);
-    if (sim.isHolding) touched = true;
-    if (sim.biped.torsoHeight() < -6) return restart();
-    const next = sim.holdsCreature ? 'held' : sim.biped.hasFallen() ? 'down' : 'up';
-    if (next === 'up') {
-      if (posture !== 'up') since = sim.time;
-      upright = sim.time - since;
-    } else if (next === 'down') {
-      if (posture !== 'down') fellAt = sim.time;
-      if (posture === 'held') upright = 0;
-      if (sim.time - fellAt > (legs?.rising ? RISE_LIMIT : REST) && !sim.isHolding) return restart();
-    }
-    posture = next;
-    rising = legs?.rising ?? false;
-  }
-
-  function pick(next: number): void {
-    index = next;
-    restart();
+  function choose(next: number): void {
+    if (next === chosen) return;
+    chosen = next;
+    mind = 0;
+    touched = false;
+    shows[next]!.show.restart();
   }
 
   function togglePause(): void {
@@ -130,19 +92,21 @@
     if (stage) stage.paused = paused;
   }
 
-  function setSpeed(next: number): void {
-    speed = next;
-    if (stage) stage.speed = next;
+  function toggleGaze(): void {
+    gazing = !gazing;
+    if (stage) stage.gazing = gazing;
   }
 
-  const seconds = (t: number) =>
-    t.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function nextSpeed(): void {
+    speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!;
+    if (stage) stage.speed = speed;
+  }
 </script>
 
 <main bind:clientHeight={height}>
   <canvas
     bind:this={canvas}
-    aria-label="Plateau en 3D. Attrapez la créature ou une caisse pour la déplacer, touchez le sol pour poser le drapeau."
+    aria-label="Plateau en 3D. Attrapez une créature ou une caisse pour la déplacer."
   ></canvas>
 
   <header bind:clientHeight={headerHeight}>
@@ -151,43 +115,48 @@
       <p>Mise en place du plateau…</p>
     {:else if status === 'failed'}
       <p>Le plateau n'a pas pu démarrer. Rechargez la page, ou essayez un navigateur à jour.</p>
-    {:else}
-      <p class={['score', { fallen: posture === 'down' }]}>
-        {#if posture === 'held'}
-          Dans les airs
-        {:else if posture === 'up'}
-          Debout depuis {seconds(upright)} s
-        {:else if rising}
-          Se relève…
-        {:else if upright > 0}
-          Par terre après {seconds(upright)} s
-        {:else}
-          Par terre
-        {/if}
-      </p>
+    {:else if show}
+      <div class="group tabs" role="group" aria-label="Spectacle">
+        {#each shows as s, i (s.label)}
+          <button aria-pressed={chosen === i} onclick={() => choose(i)}>{s.label}</button>
+        {/each}
+      </div>
+      <p class={['score', { fallen: show.alert }]}>{show.headline}</p>
       {#if !touched && !showBrain}
-        <p class="hint">Touchez le sol pour déplacer le drapeau. Attrapez-le, ou une caisse, pour le promener.</p>
+        <p class="hint">{show.hint}</p>
       {/if}
       {#if showBrain}
-        <div class="brain"><Brain source={() => legs?.active} /></div>
+        <div class="brain">
+          {#if show.minds.length > 1}
+            <div class="group" role="group" aria-label="Cerveau affiché">
+              {#each show.minds as m, i (m.label)}
+                <button aria-pressed={mind === i} onclick={() => (mind = i)}>{m.label}</button>
+              {/each}
+            </div>
+          {/if}
+          {#key show.minds[mind]}
+            <Brain view={show.minds[mind]!.view} />
+          {/key}
+        </div>
       {/if}
     {/if}
   </header>
 
-  {#if status === 'ready' && run}
+  {#if show}
     <footer bind:clientHeight={footerHeight}>
       <div class="row">
+        {#if chosen === 0}
+          <button class="solo" aria-pressed={gazing} onclick={toggleGaze}>Regards</button>
+        {/if}
         <button class="solo" aria-pressed={showBrain} onclick={() => (showBrain = !showBrain)}>Cerveau</button>
-        <button class="solo" onclick={() => sim?.shove(9)}>Bousculer</button>
-        <button class="solo" onclick={restart}>Recommencer</button>
+        <button class="solo" onclick={() => show.shove()}>Bousculer</button>
+        <button class="solo" onclick={() => show.restart()}>{chosen === 0 ? 'Autre arène' : 'Recommencer'}</button>
         <button class="solo" onclick={togglePause}>{paused ? 'Reprendre' : 'Pause'}</button>
-        <div class="group" role="group" aria-label="Vitesse">
-          {#each SPEEDS as s (s)}
-            <button aria-pressed={speed === s} onclick={() => setSpeed(s)}>×{s.toLocaleString('fr-FR')}</button>
-          {/each}
-        </div>
+        <button class="solo" aria-label="Vitesse ×{speed.toLocaleString('fr-FR')}, changer" onclick={nextSpeed}>
+          ×{speed.toLocaleString('fr-FR')}
+        </button>
       </div>
-      <div class={{ aside: showBrain }}><Timeline {run} {index} onpick={pick} /></div>
+      <div class={{ aside: showBrain }}><Timeline story={show.story} index={show.index} onpick={(i) => show.pick(i)} /></div>
     </footer>
   {/if}
 </main>
@@ -273,6 +242,10 @@
     white-space: nowrap;
     touch-action: manipulation;
   }
+  .tabs {
+    width: fit-content;
+    margin-top: 8px;
+  }
   .group button {
     min-height: 40px;
   }
@@ -307,6 +280,12 @@
     pointer-events: auto;
     height: min(34vh, 320px);
     margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .brain .group {
+    align-self: center;
   }
   @media (min-width: 900px) {
     .brain {

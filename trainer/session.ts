@@ -2,7 +2,7 @@ import { Network } from '../evolution/network.ts';
 import { EvolutionStrategy, GeneticAlgorithm, restoreOptimizer, type Optimizer } from '../evolution/optimizer.ts';
 import { PROGRAMS, type Program } from '../evolution/lessons.ts';
 import type { Rng } from '../sim/rng.ts';
-import type { Pool } from './pool.ts';
+import type { WalkPool } from './walk-pool.ts';
 import type { JournalLine, RunStore } from './run-store.ts';
 
 const CHECK_EVERY = 10;
@@ -27,10 +27,10 @@ export class Session {
   private readonly program: Program;
   private readonly optimizer: Optimizer;
   private readonly store: RunStore;
-  private readonly pool: Pool;
+  private readonly pool: WalkPool;
 
   /** Reprend au dernier point de sauvegarde, ou part de zéro. */
-  constructor(store: RunStore, pool: Pool) {
+  constructor(store: RunStore, pool: WalkPool) {
     this.store = store;
     this.pool = pool;
     this.program = PROGRAMS[store.config.program ?? 'walk'];
@@ -96,7 +96,7 @@ export class Session {
 }
 
 /** Note un génome sur des graines réservées au contrôle. */
-export async function examine(pool: Pool, weights: Float32Array, exam: Program['exam'] & { help?: number }) {
+export async function examine(pool: WalkPool, weights: Float32Array, exam: Program['exam'] & { help?: number }) {
   const seeds = Array.from({ length: CHECK_TRIALS }, (_, i) => CHECK_SEED + i);
   const results = await pool.examine(weights, { ...exam, seeds });
   return {
