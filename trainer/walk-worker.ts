@@ -8,6 +8,7 @@ export interface Job {
   lesson: LessonId;
   seconds: number;
   seeds: number[];
+  help?: number;
 }
 export interface JobResult {
   id: number;
@@ -16,7 +17,7 @@ export interface JobResult {
 }
 
 await initPhysics();
-parentPort!.on('message', ({ id, genomes, lesson, seconds, seeds }: Job) => {
-  const results = genomes.map((g) => seeds.map((s) => runTrial(g, lesson, s, seconds)));
+parentPort!.on('message', ({ id, genomes, lesson, seconds, seeds, help }: Job) => {
+  const results = genomes.map((g) => seeds.map((s) => runTrial(g, lesson, s, seconds, help)));
   parentPort!.postMessage({ id, results } satisfies JobResult);
 });

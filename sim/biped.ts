@@ -233,6 +233,20 @@ export class Biped {
     return this.uprightness() > 0.85 && this.stature() > TORSO_Y * 0.8;
   }
 
+  /** Tire la tête vers le haut (N·s). Sert d'aide temporaire à l'entraînement, jamais sur le site. */
+  lift(impulse: number): void {
+    const torso = this.bodies[0]!;
+    const p = torso.translation();
+    const q = torso.rotation();
+    const reach = 0.36;
+    const at = {
+      x: p.x + 2 * (q.x * q.y - q.w * q.z) * reach,
+      y: p.y + (1 - 2 * (q.x * q.x + q.z * q.z)) * reach,
+      z: p.z + 2 * (q.y * q.z + q.w * q.x) * reach,
+    };
+    torso.applyImpulseAtPoint({ x: 0, y: impulse, z: 0 }, at, true);
+  }
+
   /** Impulsion horizontale (N·s) sur le haut du torse. */
   shove(x: number, z: number): void {
     const p = this.bodies[0]!.translation();

@@ -56,7 +56,7 @@ export class Session {
     const { generation, optimizer, store, pool } = this;
     const { lessons, exam } = this.program;
     const lesson = lessons[this.lesson]!;
-    const task = { lesson: lesson.id, seconds: lesson.seconds };
+    const task = { lesson: lesson.id, seconds: lesson.seconds, help: lesson.help ?? 0 };
     const { trials, seed } = store.config;
 
     const line: JournalLine = { generation, lesson: lesson.id, mean: 0, best: 0 };
@@ -65,7 +65,7 @@ export class Session {
       const champion = optimizer.champion();
       line.champion = await examine(pool, champion, exam);
       const lessonSuccess =
-        lesson.id === exam.lesson ? line.champion.success : (await examine(pool, champion, task)).success;
+        lesson.id === exam.lesson && !task.help ? line.champion.success : (await examine(pool, champion, task)).success;
       passed = lessonSuccess >= lesson.passAt;
       if (isArchived(generation) || passed) store.saveChampion(generation, champion);
     }
@@ -94,7 +94,7 @@ export class Session {
 }
 
 /** Note un génome sur des graines réservées au contrôle. */
-export async function examine(pool: Pool, weights: Float32Array, exam: Program['exam']) {
+export async function examine(pool: Pool, weights: Float32Array, exam: Program['exam'] & { help?: number }) {
   const seeds = Array.from({ length: CHECK_TRIALS }, (_, i) => CHECK_SEED + i);
   const results = await pool.examine(weights, { ...exam, seeds });
   return {
