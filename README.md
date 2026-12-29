@@ -5,9 +5,13 @@ jouer à cache-cache. Aucun comportement stratégique n'est scripté.
 
 En ligne : https://hugohismans.github.io/Genetic/
 
-**État : étape 3, le terrain.** La créature marche, monte une rampe, pousse une caisse et se relève
-après une chute. Sur le site, touchez le sol pour lui donner un but, attrapez-la, bousculez-la,
-remontez son histoire et regardez son cerveau fonctionner.
+**État : étape 3 terminée, les jambes sont figées.** La créature marche, monte une rampe, pousse une
+caisse et se relève après une chute. Sur le site, touchez le sol pour lui donner un but, attrapez-la,
+bousculez-la, remontez son histoire et regardez son cerveau fonctionner.
+
+Les deux réseaux figés sont dans `web/public/brains/legs.json` : la marche (`terrain`, génération
+1750) et le relevé (`relevage`, génération 1000). Les deux espèces du cache-cache les partageront.
+Limite mesurée : les rampes jusqu'à 20° passent, pas au-delà.
 
 ## Commandes
 
@@ -42,7 +46,8 @@ créature est à terre, puis la rend. Cet aiguillage est la seule règle écrite
 
 Ctrl+C arrête proprement après la génération en cours. À la fin, les champions sont copiés dans
 `web/public/training/` (`legs.json` pour la marche et le terrain, `rise.json` pour le relevé).
-Les sauvegardes complètes vont dans `runs/`, ignoré par Git sauf `runs/marche`, la base commune.
+Les sauvegardes complètes vont dans `runs/`, ignoré par Git sauf les entraînements retenus : `marche`, `terrain` et
+`relevage`.
 
 Les champions d'une même courbe passent tous le même examen, celui du programme, sur des essais
 jamais vus à l'entraînement.

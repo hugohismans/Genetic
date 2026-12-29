@@ -1,0 +1,18 @@
+{
+  "name": "terrain",
+  "createdAt": "2026-12-29T11:37:51.384Z",
+  "optimizer": "es",
+  "population": 256,
+  "trials": 4,
+  "seed": 1,
+  "sizes": [
+    37,
+    32,
+    10
+  ],
+  "program": "terrain",
+  "from": {
+    "run": "marche",
+    "generation": 1000
+  }
+}
