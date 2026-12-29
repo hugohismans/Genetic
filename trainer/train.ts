@@ -8,6 +8,7 @@
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { PROGRAMS, type ProgramId } from '../evolution/lessons.ts';
+import { SITUATIONS } from '../evolution/walk-trial.ts';
 import { LEG_SIZES } from '../evolution/walker.ts';
 import { Pool } from './pool.ts';
 import { publishRun } from './publish.ts';
@@ -49,8 +50,8 @@ if (values.program && !(values.program in PROGRAMS)) {
   throw new Error(`--program doit valoir ${Object.keys(PROGRAMS).join(', ')}`);
 }
 const asked = values.program as ProgramId | undefined;
-/** Le terrain a quatre situations : une de chaque par individu. */
-const trialsFor = (program: ProgramId) => Number(values.trials ?? (program === 'terrain' ? 4 : 2));
+/** Sur le terrain, chaque individu passe une fois par chaque situation. */
+const trialsFor = (program: ProgramId) => Number(values.trials ?? (program === 'terrain' ? SITUATIONS.length : 2));
 
 const store = openOrCreate();
 const threads = values.threads ? Number(values.threads) : Math.max(1, availableParallelism() - 1);

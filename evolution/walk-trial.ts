@@ -2,12 +2,13 @@ import { Biped } from '../sim/biped.ts';
 import { Rng } from '../sim/rng.ts';
 import { createCrate, createWorld, DT, STEPS_PER_DECISION } from '../sim/simulation.ts';
 import { createHill } from '../sim/ramp.ts';
+import { Goal } from './goal.ts';
 import { headingOf, Walker, type Command } from './walker.ts';
 
 export type WalkLesson = 'stand' | 'walk' | 'steer' | 'shove' | 'terrain';
 
-/** Une leçon de terrain fait tourner ces quatre situations, une graine sur quatre chacune. */
-const SITUATIONS = ['steer', 'shove', 'hill', 'crate'] as const;
+/** Une leçon de terrain fait tourner ces situations, une graine chacune. */
+export const SITUATIONS = ['steer', 'shove', 'hill', 'crate', 'goal'] as const;
 type Situation = 'stand' | 'walk' | (typeof SITUATIONS)[number];
 
 const DEGREE = Math.PI / 180;
@@ -81,6 +82,9 @@ export function runWalkTrial(
       createHill(world, { ...at, slope: angle, height, width: 4, top: rng.range(0.6, 1.5), descent: true });
     }
   }
+  // Rejoindre un point, s'y arrêter vraiment, puis en rejoindre un autre.
+  const goal = lesson === 'goal' ? new Goal(rng.range(0.5, 0.8)) : null;
+  let nextGoal = 0;
   const previous = new Float32Array(walker.action.length);
   const total = Math.round(seconds / (DT * STEPS_PER_DECISION));
   let nextShove = lesson === 'shove' ? rng.range(1.5, 3) : Infinity;
@@ -96,7 +100,18 @@ export function runWalkTrial(
 
   for (; done < total; done++) {
     const time = done * DT * STEPS_PER_DECISION;
-    orders.update(time, walker.command);
+    if (goal) {
+      if (time >= nextGoal) {
+        const p = biped.bodies[0]!.translation();
+        const toward = rng.range(-Math.PI, Math.PI);
+        const distance = rng.range(0.6, 1.8);
+        goal.set(p.x + distance * Math.sin(toward), p.z + distance * Math.cos(toward));
+        nextGoal = time + 0.6 * seconds;
+      }
+      goal.update(biped, walker.command);
+    } else {
+      orders.update(time, walker.command);
+    }
     if (time >= nextShove) {
       const side = rng.range(0, 2 * Math.PI);
       const force = rng.range(2, 8);
@@ -124,8 +139,9 @@ export function runWalkTrial(
     reward +=
       0.5 + track + 0.3 * Math.cos(heading - headingOf(biped)) - (0.3 * effort) / previous.length;
   }
+  const missed = goal !== null && !goal.reached;
   world.free();
   const fell = done < total;
   const tracking = done > 0 ? tracked / done : 0;
-  return { score: reward / total, fell, tracking, success: !fell && tracking > 0.4 };
+  return { score: reward / total, fell, tracking, success: !fell && !missed && tracking > 0.4 };
 }
