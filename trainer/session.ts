@@ -59,7 +59,7 @@ export class Session {
     const task = { lesson: lesson.id, seconds: lesson.seconds, help: lesson.help ?? 0 };
     const { trials, seed } = store.config;
 
-    const line: JournalLine = { generation, lesson: lesson.id, mean: 0, best: 0 };
+    const line: JournalLine = { generation, lesson: lesson.id, label: lesson.label, mean: 0, best: 0 };
     let passed = false;
     if (isArchived(generation) || generation % CHECK_EVERY === 0) {
       const champion = optimizer.champion();

@@ -28,6 +28,8 @@ export interface RunConfig {
 export interface JournalLine {
   generation: number;
   lesson: string;
+  /** Nom complet de la leçon : plusieurs peuvent partager le même identifiant. */
+  label?: string;
   mean: number;
   best: number;
   /** Notes du champion à l'examen fixe du programme, quand il l'a passé. */

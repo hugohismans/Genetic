@@ -5,8 +5,9 @@ jouer à cache-cache. Aucun comportement stratégique n'est scripté.
 
 En ligne : https://hugohismans.github.io/Genetic/
 
-**État : étape 2, la marche.** Le site rejoue en direct le champion de chaque époque. On peut lui
-donner un but en touchant le sol, l'attraper, le bousculer et regarder son cerveau fonctionner.
+**État : étape 3, le terrain.** La créature marche, monte une rampe, pousse une caisse et se relève
+après une chute. Sur le site, touchez le sol pour lui donner un but, attrapez-la, bousculez-la,
+remontez son histoire et regardez son cerveau fonctionner.
 
 ## Commandes
 
@@ -30,15 +31,21 @@ Chaque envoi sur `main` lance les vérifications puis déploie sur GitHub Pages.
 npm run train -- --name marche                             # démarre, ou reprend où on s'était arrêté
 npm run train -- --name marche --generations 2000          # va plus loin
 npm run train -- --name essai --from marche --at 200       # repart d'une ancienne génération
+npm run train -- --name terrain --program terrain --from marche --generations 2000
+npm run train -- --name relevage --program rise            # apprend à se relever
 npm run train -- --list                                    # journal des entraînements
 ```
 
-Ctrl+C arrête proprement après la génération en cours. À la fin, les champions sont copiés dans
-`web/public/training/marche.json` : c'est ce fichier qu'il faut envoyer sur GitHub. Les
-sauvegardes complètes restent dans `runs/`, hors du dépôt.
+Trois programmes : `walk` (marche), `terrain` (pentes, caisses, poussées, à partir d'une marche
+déjà apprise) et `rise` (se relever). Sur le site, le réseau de relevé prend la main quand la
+créature est à terre, puis la rend. Cet aiguillage est la seule règle écrite à la main.
 
-Tous les champions passent le même examen, sur des essais jamais vus à l'entraînement : suivre
-12 s une direction qui change. C'est la courbe affichée sur le site.
+Ctrl+C arrête proprement après la génération en cours. À la fin, les champions sont copiés dans
+`web/public/training/` (`legs.json` pour la marche et le terrain, `rise.json` pour le relevé).
+Les sauvegardes complètes vont dans `runs/`, ignoré par Git sauf `runs/marche`, la base commune.
+
+Les champions d'une même courbe passent tous le même examen, celui du programme, sur des essais
+jamais vus à l'entraînement.
 
 ## Organisation
 
@@ -65,3 +72,5 @@ Tous les champions passent le même examen, sur des essais jamais vus à l'entra
 - L'algorithme génétique plafonnait vers 30 % de réussite sur « suivre une direction » après
   90 générations. Une stratégie d'évolution (OpenAI-ES) atteignait 88 % en 70. Elle est donc
   utilisée par défaut ; `--optimizer ga` permet de comparer.
+- Se relever sans bras n'est venu qu'avec des hanches assez souples pour s'accroupir et une aide
+  temporaire : la tête est soulevée au début, puis de moins en moins. L'examen se passe sans aide.

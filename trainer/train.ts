@@ -76,10 +76,8 @@ while (session.generation < target && !stopping) {
   if (session.generation % SAVE_EVERY === 0) session.save();
   if (!line.champion || line.generation % 10 !== 0) continue;
   const pace = (performance.now() - start) / 1000 / (session.generation - first);
-  const { lessons } = PROGRAMS[store.config.program ?? 'walk'];
-  const lesson = lessons.find((l) => l.id === line.lesson)!;
   console.log(
-    `gén. ${String(line.generation).padStart(4)}  ${lesson.label.padEnd(24)}` +
+    `gén. ${String(line.generation).padStart(4)}  ${line.label!.padEnd(28)}` +
       `examen : note ${line.champion.score.toFixed(2)}  chutes ${percent(line.champion.fell).padStart(5)}  ` +
       `réussite ${percent(line.champion.success).padStart(5)}  ${pace.toFixed(1)} s/gén.`,
   );
