@@ -1,0 +1,14 @@
+{
+  "name": "relevage",
+  "createdAt": "2026-12-29T13:43:26.334Z",
+  "program": "rise",
+  "optimizer": "es",
+  "population": 256,
+  "trials": 2,
+  "seed": 1,
+  "sizes": [
+    37,
+    32,
+    10
+  ]
+}
