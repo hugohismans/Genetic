@@ -9,6 +9,8 @@ import { RunStore, type JournalLine, type RunConfig } from './run-store.ts';
 
 export const ROLES = ['hider', 'seeker'] as const satisfies readonly Role[];
 const other = (role: Role): Role => (role === 'hider' ? 'seeker' : 'hider');
+/** Au brouillon, les parties ne coûtent presque rien : on en joue plus, pour des notes plus sûres. */
+const SKETCH_MATCHES = 2;
 const CHECK_EVERY = 25;
 const CHECK_MATCHES = 48;
 /** Correction du regard du chercheur, en radians par génération, si un camp gagnait tout. */
@@ -95,7 +97,7 @@ export class DuelSession {
     const populations = { hider: this.optimizers.hider.ask(), seeker: this.optimizers.seeker.ask() };
     for (const role of ROLES) {
       const rivals = other(role);
-      const results = await pool.evaluate(role, populations[role], this.draw(role, champions[rivals]), rules);
+      const results = await pool.evaluate(role, populations[role], this.draw(role, champions[rivals], real), rules);
       const scores = results.map((r) => r.score);
       const won = mean(results.map((r) => r.won));
       balance += (role === 'hider' ? won : 1 - won) / 2;
@@ -129,12 +131,12 @@ export class DuelSession {
   }
 
   /** Moitié contre le champion d'en face, moitié contre des anciens. Tout est tiré de la graine. */
-  private draw(role: Role, champion: Float32Array): Fixture[] {
+  private draw(role: Role, champion: Float32Array, real: boolean): Fixture[] {
     const { generation } = this;
     const { seed, trials } = this.config;
     const rng = new Rng((seed * 1_000_003 + generation * 2 + (role === 'hider' ? 0 : 1)) | 0);
     const past = this.pantheon[other(role)];
-    return Array.from({ length: trials }, (_, i) => ({
+    return Array.from({ length: real ? trials : SKETCH_MATCHES * trials }, (_, i) => ({
       seed: Math.floor(rng.next() * CHECK_SEED),
       opponent: i % 2 === 0 ? champion : past[Math.floor(rng.next() * past.length)]!.weights,
     }));

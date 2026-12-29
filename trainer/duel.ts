@@ -16,7 +16,7 @@ const { values } = parseArgs({
     matches: { type: 'string', default: '8' },
     seed: { type: 'string', default: '1' },
     sketch: { type: 'string', default: '2000' },
-    generations: { type: 'string', default: '2300' },
+    generations: { type: 'string', default: '2200' },
     threads: { type: 'string' },
   },
 });
