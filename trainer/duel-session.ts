@@ -24,6 +24,8 @@ export interface DuelConfig {
   matches: number;
   seed: number;
   sketch: number;
+  /** Joueurs par équipe, au plus : à 2, on alterne un contre un et deux contre deux. */
+  team: number;
 }
 
 export interface DuelLine {
@@ -109,7 +111,7 @@ export class DuelSession {
       const count = real ? CHECK_MATCHES : 4 * CHECK_MATCHES;
       for (const role of ROLES) {
         const past = this.pantheon[other(role)];
-        const now = Array.from({ length: count }, (_, i) => ({ seed: CHECK_SEED + i, opponent: champions[other(role)] }));
+        const now = Array.from({ length: count }, (_, i) => ({ seed: CHECK_SEED + i, team: (i % this.config.team!) + 1, opponent: champions[other(role)] }));
         const old = now.map((f, i) => ({ ...f, opponent: past[Math.floor((i * past.length) / count)]!.weights }));
         const { score, won } = await pool.examine(role, champions[role], now, rules);
         line[role].versus = { now: score, won, old: (await pool.examine(role, champions[role], old, rules)).score };
@@ -138,12 +140,13 @@ export class DuelSession {
     const past = this.pantheon[other(role)];
     return Array.from({ length: real ? trials : SKETCH_MATCHES * trials }, (_, i) => ({
       seed: Math.floor(rng.next() * CHECK_SEED),
+      team: (Math.floor(i / 2) % this.config.team!) + 1,
       opponent: i % 2 === 0 ? champion : past[Math.floor(rng.next() * past.length)]!.weights,
     }));
   }
 }
 
-function openOrCreate({ name, population, matches, seed, sketch }: DuelConfig, role: Role): RunStore {
+function openOrCreate({ name, population, matches, seed, sketch, team }: DuelConfig, role: Role): RunStore {
   const path = `${name}/${role}`;
   if (RunStore.exists(path)) return RunStore.open(path);
   return RunStore.create({
@@ -151,6 +154,7 @@ function openOrCreate({ name, population, matches, seed, sketch }: DuelConfig, r
     createdAt: new Date().toISOString(),
     role,
     sketch,
+    team,
     optimizer: 'es',
     population,
     trials: matches,

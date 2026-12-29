@@ -21,6 +21,8 @@ export interface RunConfig {
   role?: Role;
   /** Cache-cache : nombre de générations jouées avec des pions avant la vraie physique. */
   sketch?: number;
+  /** Cache-cache : joueurs par équipe, au plus. */
+  team?: number;
   optimizer: 'ga' | 'es';
   population: number;
   trials: number;

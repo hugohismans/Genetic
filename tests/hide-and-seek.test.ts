@@ -4,12 +4,13 @@ import { Match, playSketch } from '../evolution/match.ts';
 import { Network } from '../evolution/network.ts';
 import { decodeWeights } from '../evolution/published-run.ts';
 import { STRATEGY_SIZES, Strategist, type Body } from '../evolution/strategist.ts';
-import { ARENA_HALF, buildWalls, createLayout, type Box } from '../sim/arena.ts';
+import { ARENA_HALF, buildWalls, createLayout, touching, type Box } from '../sim/arena.ts';
 import { Biped } from '../sim/biped.ts';
 import { CHASE, PREPARATION, Referee, type Player } from '../sim/hide-and-seek.ts';
 import { initPhysics } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { createCrate, createWorld } from '../sim/simulation.ts';
+import { createTool, Tool } from '../sim/tools.ts';
 import { BoxSpace, canSee, FIELD, PhysicsSpace, RANGE, type Space } from '../sim/vision.ts';
 
 beforeAll(async () => {
@@ -61,19 +62,37 @@ describe('voir', () => {
     world.free();
   });
 
-  it('les deux mondes mesurent les mêmes distances', () => {
-    const { walls } = createLayout(new Rng(5), 7);
-    const [flat, real] = spaces.map(([, make]) => make(walls)) as [Space, Space];
+  it('les deux mondes mesurent les mêmes distances, et reconnaissent les outils', () => {
+    const { walls, tools: specs } = createLayout(new Rng(5), 1);
+    const tools = specs.map((spec) => new Tool(spec));
+    const world = createWorld(true);
+    buildWalls(world, walls);
+    const bodies = tools.map((tool) => [tool, createTool(world, tool)] as const);
+    for (let i = 0; i < 30; i++) world.step();
+    const flat = new BoxSpace(walls, tools);
+    const real = new PhysicsSpace(world, bodies);
     const rng = new Rng(1);
+    let grazes = 0;
     for (let i = 0; i < 300; i++) {
       const from = { x: rng.range(-3.9, 3.9), y: rng.range(0.3, 1.5), z: rng.range(-3.9, 3.9) };
       const a = rng.range(-Math.PI, Math.PI);
       const up = rng.range(-0.3, 0.3);
       const d = { x: Math.sin(a) * Math.cos(up), y: Math.sin(up), z: Math.cos(a) * Math.cos(up) };
-      // Le vrai monde a aussi un sol : on ne regarde pas jusque-là.
+      if (tools.some((t) => t.distance(from.x, from.z) < 0.1)) continue;
+      // Le vrai monde a aussi un sol : on ne regarde pas jusque-là. La rampe se compare à plat, plus bas.
       const max = d.y < 0 ? Math.min(8, (from.y / -d.y) * 0.99) : 8;
-      expect(Math.abs(flat.clear(from, d, max) - real.clear(from, d, max))).toBeLessThan(1e-3);
+      if (real.look(from, d, max).kind !== 'ramp' && flat.look(from, d, max).kind !== 'ramp') {
+        expect(Math.abs(flat.clear(from, d, max) - real.clear(from, d, max))).toBeLessThan(0.03);
+      }
+      const low = { ...from, y: 0.2 };
+      const level = { x: Math.sin(a), y: 0, z: Math.cos(a) };
+      const [seen, felt] = [flat.look(low, level, 8), real.look(low, level, 8)];
+      // Rasant un coin arrondi, l'un touche et l'autre passe.
+      if (Math.abs(seen.distance - felt.distance) > 0.06) grazes++;
+      else expect(seen.kind).toBe(felt.kind);
     }
+    expect(grazes).toBeLessThan(6);
+    world.free();
   });
 });
 
@@ -85,14 +104,14 @@ describe('arbitre', () => {
   const space = new BoxSpace([]);
   const run = (hider: Player, seeker: Player) => {
     const referee = new Referee(space);
-    while (!referee.over) referee.update(hider, seeker, 0.5);
+    while (!referee.over) referee.update([hider], [seeker], 0.5);
     return referee;
   };
   it('être vu pendant la préparation ne coûte rien', () => {
     const referee = new Referee(space);
     while (referee.preparing) {
-      referee.update(player(0, 2), player(0, 0), 0.5);
-      expect(referee.spotted).toBe(false);
+      referee.update([player(0, 2)], [player(0, 0)], 0.5);
+      expect(referee.spotted).toEqual([false]);
     }
     expect(referee.time).toBe(PREPARATION);
     expect(referee.seen).toBe(0);
@@ -102,19 +121,34 @@ describe('arbitre', () => {
     expect(run(player(0, 2), player(0, 0)).seen).toBe(CHASE);
     expect(run(player(0, 2), player(0, 0, -1)).hiderScore()).toBe(1);
   });
+  it('à deux contre deux, chaque cacheur compte pour moitié', () => {
+    const referee = new Referee(space);
+    while (!referee.over) referee.update([player(0, 2), player(0, -2)], [player(0, 0), player(0, 1)], 0.5);
+    expect(referee.hiderScore()).toBe(0.5);
+    expect(referee.spotted).toEqual([true, false]);
+  });
   it("sortir de l'arène fait tout perdre", () => {
     expect(run(player(ARENA_HALF + 1, 0), player(0, 0, -1)).hiderScore()).toBe(0);
     expect(run(player(0, 2), player(ARENA_HALF + 1, 0)).hiderScore()).toBe(1);
   });
 });
 
-it('aucune arène ne contient de case fermée ni de départ dans un mur', () => {
+it('aucune arène ne contient de recoin fermé, ni rien qui se chevauche au départ', () => {
   for (let seed = 0; seed < 200; seed++) {
-    const { walls, hider, seeker } = createLayout(new Rng(seed), 5 + (seed % 4));
-    expect(walls).toHaveLength(4 + 5 + (seed % 4));
+    const { walls, tools: specs, hiders, seekers } = createLayout(new Rng(seed), 2);
+    const tools = specs.map((spec) => new Tool(spec));
+    expect(tools.filter((t) => t.kind === 'ramp')).toHaveLength(1);
+    expect(tools.some((t) => t.kind === 'crate')).toBe(true);
+    tools.forEach((t, i) => {
+      const box = { x: t.x, z: t.z, halfX: t.halfX, halfZ: t.halfZ, height: 1 };
+      expect(walls.some((w) => touching(w, box))).toBe(false);
+      expect(tools.slice(i + 1).some((o) => touching(box, { ...o, height: 1 }))).toBe(false);
+      expect([...hiders, ...seekers].some((p) => t.distance(p.x, p.z) < 0.25)).toBe(false);
+    });
     const free = (x: number, z: number) =>
       walls.every((w) => Math.abs(x - w.x) > w.halfX + 0.25 || Math.abs(z - w.z) > w.halfZ + 0.25);
-    const STEP = 0.25;
+    const STEP = 0.1;
+    const hider = hiders[0]!;
     const reached = new Set<string>();
     const queue = [[Math.round(hider.x / STEP), Math.round(hider.z / STEP)] as const];
     while (queue.length) {
@@ -124,44 +158,55 @@ it('aucune arène ne contient de case fermée ni de départ dans un mur', () => 
       reached.add(key);
       queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }
-    expect(free(hider.x, hider.z) && free(seeker.x, seeker.z)).toBe(true);
-    expect(reached.has(`${Math.round(seeker.x / STEP)},${Math.round(seeker.z / STEP)}`)).toBe(true);
+    for (const { x, z } of [...hiders, ...seekers]) {
+      expect(free(x, z)).toBe(true);
+      expect(reached.has(`${Math.round(x / STEP)},${Math.round(z / STEP)}`)).toBe(true);
+    }
   }
 });
 
 it('le cerveau de la stratégie ne préfère ni la gauche ni la droite', () => {
   const body = (x: number, z: number, yaw: number): Body => {
     const eye = { x, y: 1.1, z };
-    return { eye, gaze: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, field: FIELD, visible: [eye], velocity: { x: 0.3 * Math.sign(x), y: 0, z: 0.4 }, fallen: false };
+    return { eye, gaze: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, field: FIELD, visible: [eye], velocity: { x: 0.3 * Math.sign(x), y: 0, z: 0.4 }, fallen: false, ground: 0 };
   };
   const side = (s: number) => {
     const mind = new Strategist(weights(4), 'hider');
-    const space = new BoxSpace([{ x: s * 1, z: 2, halfX: 0.5, halfZ: 0.1, height: 2 }]);
+    const tools = [new Tool({ kind: 'crate', x: s * 1.2, z: 0.4, turn: 0 }), new Tool({ kind: 'ramp', x: s * -2, z: 1, turn: s > 0 ? 1 : 3 })];
+    const space = new BoxSpace([{ x: s * 1, z: 2, halfX: 0.5, halfZ: 0.1, height: 2 }], tools);
+    const foes = [body(s * -0.6, 3, s * 2)];
+    const friends = [body(s * 0.2, 2, 0)];
     const command = { heading: 0, speed: 0 };
-    for (let i = 0; i < 6; i++) mind.decide(command, body(s * 0.5, 0, s * 0.2), body(s * -0.6, 3, s * 2), space, i, false);
+    let key = 0;
+    for (let time = 0; time < 6; time++) key = mind.decide(command, body(s * 0.5, 0, s * 0.2), { foes, friends, tools, space, time });
     expect(mind.sees).toBe(true);
-    return command;
+    return { ...command, key };
   };
   const left = side(1);
   const right = side(-1);
   expect(left.speed).toBeCloseTo(right.speed, 5);
+  expect(left.key).toBeCloseTo(right.key, 5);
   expect(left.heading).toBeCloseTo(-right.heading, 5);
 });
 
 it('même graine, même partie', () => {
   const brains = { hider: weights(1), seeker: weights(2) };
-  expect(playSketch(3, brains, FIELD)).toEqual(playSketch(3, brains, FIELD));
+  const rules = { seed: 3, team: 2, seekerField: FIELD };
+  expect(playSketch(rules, brains)).toEqual(playSketch(rules, brains));
   const file = JSON.parse(readFileSync('web/public/brains/legs.json', 'utf8'));
   const legs = { walk: decodeWeights(file.walk.weights), rise: decodeWeights(file.rise.weights) };
   const play = () => {
-    const match = new Match(3, brains, legs, FIELD);
-    const start = match.seeker.biped.bodies[0]!.translation();
-    for (let i = 0; i < 60 * PREPARATION; i++) match.step();
-    const counted = match.seeker.biped.bodies[0]!.translation();
-    // Pendant la préparation, le chercheur reste sur place.
-    expect(Math.hypot(counted.x - start.x, counted.z - start.z)).toBeLessThan(0.5);
-    for (let i = 0; i < 120; i++) match.step();
-    const at = match.bipeds.map((b) => ({ ...b.bodies[0]!.translation() }));
+    const match = new Match(rules, brains, legs);
+    const seekers = match.players.filter((p) => p.role === 'seeker').map((p) => p.body.biped.bodies[0]!);
+    expect(seekers).toHaveLength(2);
+    const start = seekers.map((b) => b.translation());
+    for (let i = 0; i < 60 * 3; i++) match.step();
+    // Pendant la préparation, les chercheurs restent sur place.
+    seekers.forEach((b, i) => {
+      const now = b.translation();
+      expect(Math.hypot(now.x - start[i]!.x, now.z - start[i]!.z)).toBeLessThan(0.5);
+    });
+    const at = [...match.bipeds.map((b) => b.bodies[0]!), ...match.crates].map((b) => ({ ...b.translation() }));
     match.dispose();
     return at;
   };

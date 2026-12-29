@@ -7,6 +7,8 @@ export interface PublishedDuel {
   realFrom: number;
   /** Largeur du regard du chercheur, en radians, trouvée par l'entraînement pour équilibrer le jeu. */
   seekerField: number;
+  /** Joueurs par équipe, au plus. */
+  team: number;
   epochs: DuelEpoch[];
 }
 

@@ -7,6 +7,8 @@ import type { Reply } from './pool.ts';
 
 export interface Fixture {
   seed: number;
+  /** Joueurs par équipe. */
+  team: number;
   opponent: Float32Array;
 }
 
@@ -33,9 +35,10 @@ parentPort!.on('message', ({ id, task }: { id: number; task: DuelTask }) => {
   const result = genomes.map((mine) => {
     let sum = 0;
     let wins = 0;
-    for (const { seed, opponent } of fixtures) {
+    for (const { seed, team, opponent } of fixtures) {
       const brains = role === 'hider' ? { hider: mine, seeker: opponent } : { hider: opponent, seeker: mine };
-      const hidden = (real ? playMatch(seed, brains, legs, seekerField) : playSketch(seed, brains, seekerField)).hider;
+      const rules = { seed, team, seekerField };
+      const hidden = real ? playMatch(rules, brains, legs) : playSketch(rules, brains);
       if (hiderWins(hidden) === (role === 'hider')) wins++;
       sum += role === 'hider' ? hidden : 1 - hidden;
     }

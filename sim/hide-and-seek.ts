@@ -2,9 +2,9 @@ import { ARENA_HALF } from './arena.ts';
 import type { V3 } from './math.ts';
 import { canSee, FIELD, type Space, type Viewer } from './vision.ts';
 
-/** Le chercheur compte, immobile et aveugle, pendant que le cacheur se cache. Puis il cherche. */
-export const PREPARATION = 8;
-export const CHASE = 22;
+/** Les chercheurs comptent, immobiles et aveugles, pendant que les cacheurs se préparent. Puis ils cherchent. */
+export const PREPARATION = 12;
+export const CHASE = 24;
 export const MATCH = PREPARATION + CHASE;
 
 export type Role = 'hider' | 'seeker';
@@ -27,9 +27,9 @@ export interface Player extends Viewer {
 /** L'arbitre : la phase, qui voit qui, et les points. */
 export class Referee {
   time = 0;
-  /** Le chercheur voit le cacheur en ce moment. */
-  spotted = false;
-  /** Secondes passées à chercher, et secondes où le cacheur était en vue. */
+  /** Pour chaque cacheur : un chercheur le voit-il en ce moment ? */
+  readonly spotted: boolean[] = [];
+  /** Secondes passées à chercher, et part de ces secondes où les cacheurs étaient en vue. */
   chased = 0;
   seen = 0;
   /** Quelqu'un a quitté l'arène : c'est un bug physique, pas une cachette. */
@@ -49,19 +49,21 @@ export class Referee {
   }
 
   /** À appeler à intervalles réguliers de `dt` secondes. */
-  update(hider: Player, seeker: Player, dt: number): void {
+  update(hiders: readonly Player[], seekers: readonly Player[], dt: number): void {
     if (this.over) return;
-    if (outside(hider.eye)) this.cheated = 'hider';
-    else if (outside(seeker.eye)) this.cheated = 'seeker';
-    this.spotted = !this.preparing && canSee(seeker, hider.visible, this.space);
+    if (hiders.some((h) => outside(h.eye))) this.cheated = 'hider';
+    else if (seekers.some((s) => outside(s.eye))) this.cheated = 'seeker';
+    hiders.forEach((hider, i) => {
+      this.spotted[i] = !this.preparing && seekers.some((s) => canSee(s, hider.visible, this.space));
+    });
     if (!this.preparing) {
       this.chased += dt;
-      if (this.spotted) this.seen += dt;
+      this.seen += (dt * this.spotted.filter(Boolean).length) / hiders.length;
     }
     this.time += dt;
   }
 
-  /** Part du temps de recherche passée hors de vue, de 0 à 1. Sortir de l'arène fait tout perdre. */
+  /** Part du temps de recherche passée hors de vue, en moyenne sur l'équipe. Sortir de l'arène fait tout perdre. */
   hiderScore(): number {
     if (this.cheated) return this.cheated === 'hider' ? 0 : 1;
     return this.chased > 0 ? 1 - this.seen / this.chased : 1;

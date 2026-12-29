@@ -6,10 +6,12 @@ import { hillPoints } from '../../sim/ramp.ts';
 import type { RigidBody } from '../../sim/rapier.ts';
 import type { Match } from '../../evolution/match.ts';
 import { ARENA_HALF, WALL_HEIGHT } from '../../sim/arena.ts';
+import type { Role } from '../../sim/hide-and-seek.ts';
 import type { Scene } from '../../sim/scene.ts';
 import { CRATE_HALF, DT, GROUND_RADIUS, PLAYGROUND_HILL, type Simulation } from '../../sim/simulation.ts';
 import { CreatureView, HIDER_COLOR, SEEKER_COLOR, type Mood } from './creature.ts';
 import { GazeView } from './gaze.ts';
+import { ToolView } from './tool-view.ts';
 
 /** Hauteur à laquelle un objet saisi flotte au-dessus de sa position de départ. */
 const LIFT = 0.45;
@@ -25,6 +27,8 @@ interface Tracked {
   toQ: THREE.Quaternion;
 }
 
+/** Le second d'une équipe est un peu plus clair. */
+const MATE = 0.2;
 const WALL = new THREE.MeshStandardMaterial({ color: 0x9b6cf0, roughness: 0.8 });
 
 /** Fait avancer une simulation à pas fixe, la dessine et permet de la manipuler. */
@@ -41,9 +45,15 @@ export class Stage {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.1, 80);
   private readonly controls: OrbitControls;
-  private readonly creatures = [new CreatureView(HIDER_COLOR), new CreatureView(SEEKER_COLOR)] as const;
-  private readonly moods: Mood[] = ['calm', 'calm'];
-  private readonly gazes = [new GazeView(HIDER_COLOR), new GazeView(SEEKER_COLOR)] as const;
+  /** Les corps à l'écran, dans l'ordre des joueurs de la scène en cours. */
+  private creatures: CreatureView[] = [];
+  private readonly cast: Record<Role, { view: CreatureView; gaze: GazeView }[]> = {
+    hider: [0, MATE].map((lighter) => ({ view: new CreatureView(HIDER_COLOR, lighter), gaze: new GazeView(HIDER_COLOR) })),
+    seeker: [0, MATE].map((lighter) => ({ view: new CreatureView(SEEKER_COLOR, lighter), gaze: new GazeView(SEEKER_COLOR) })),
+  };
+  private gazes: GazeView[] = [];
+  private moods: Mood[] = [];
+  private tools: ToolView[] = [];
   private readonly playground = new THREE.Group();
   private readonly arena = new THREE.Group();
   /** Murs du tour, avec leur côté extérieur : on cache ceux qui bouchent la vue. */
@@ -91,7 +101,7 @@ export class Stage {
     this.buildPlayground();
     this.buildArena();
     this.scene.add(this.playground, this.arena);
-    for (const c of this.creatures) this.scene.add(...c.parts);
+    for (const { view } of this.everyone) this.scene.add(...view.parts);
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(canvas.parentElement!);
@@ -104,7 +114,7 @@ export class Stage {
     this.playground.visible = true;
     this.arena.visible = false;
     this.frameCamera('playground');
-    this.load(sim);
+    this.load(sim, [this.cast.hider[0]!.view], this.crates);
   }
 
   /** L'arène du cache-cache, avec les murs de cette partie. */
@@ -121,19 +131,36 @@ export class Stage {
       wall.receiveShadow = true;
       this.inner.add(wall);
     }
+    for (const tool of this.tools) {
+      this.arena.remove(tool.object);
+      tool.dispose();
+    }
+    this.tools = match.tools.map((tool) => new ToolView(tool));
+    this.arena.add(...this.tools.map((t) => t.object));
+    const count: Record<Role, number> = { hider: 0, seeker: 0 };
+    const players = match.players.map(({ role }) => this.cast[role][count[role]++]!);
+    this.gazes = players.map((p) => p.gaze);
     this.frameCamera('arena');
-    this.load(match);
+    this.load(match, players.map((p) => p.view), this.tools.map((t) => t.object));
   }
 
   /** Met à jour les regards et les visages de la partie. */
   showHunt(match: Match): void {
     const { preparing, spotted, over } = match.referee;
-    this.moods[1] = preparing ? 'blind' : 'calm';
-    this.gazes[0].update(match.hider, match.space, this.gazing, false);
-    this.gazes[1].update(match.seeker, match.space, this.gazing && !preparing, spotted && !over);
+    const alarmed = !over && spotted.includes(true);
+    match.players.forEach(({ role, body, mind }, i) => {
+      const counting = role === 'seeker' && preparing;
+      this.moods[i] = counting ? 'blind' : 'calm';
+      this.gazes[i]!.update(body, match.space, this.gazing && !counting, role === 'seeker' && alarmed && mind.sees);
+    });
+    for (const tool of this.tools) tool.update(this.camera);
   }
 
-  private load(sim: Scene): void {
+  private get everyone() {
+    return [...this.cast.hider, ...this.cast.seeker];
+  }
+
+  private load(sim: Scene, creatures: CreatureView[], crates: readonly THREE.Object3D[]): void {
     this.drop();
     this.sim?.dispose();
     this.sim = sim;
@@ -153,10 +180,15 @@ export class Stage {
       return item;
     };
     this.tracked = [
-      ...sim.bipeds.flatMap((b, who) => b.bodies.map((body, i) => track(body, this.creatures[who]!.parts[i]!))),
-      ...sim.crates.map((body, i) => track(body, this.crates[i]!)),
+      ...sim.bipeds.flatMap((b, who) => b.bodies.map((body, i) => track(body, creatures[who]!.parts[i]!))),
+      ...sim.crates.map((body, i) => track(body, crates[i]!)),
     ];
-    this.creatures[1].visible = sim.bipeds.length > 1;
+    this.creatures = creatures;
+    this.moods = creatures.map(() => 'calm');
+    for (const { view, gaze } of this.everyone) {
+      view.visible = creatures.includes(view);
+      gaze.mesh.visible = false;
+    }
   }
 
   get isHolding(): boolean {
@@ -309,7 +341,7 @@ export class Stage {
       this.border.push({ mesh, out: new THREE.Vector3(x, 0, z) });
       this.arena.add(mesh);
     }
-    this.arena.add(this.inner, ...this.gazes.map((g) => g.mesh));
+    this.arena.add(this.inner, ...this.everyone.map(({ gaze }) => gaze.mesh));
   }
 
   private buildPlayground(): void {

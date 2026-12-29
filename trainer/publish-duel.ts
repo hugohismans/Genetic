@@ -34,7 +34,7 @@ export async function publishDuel(stores: Record<Role, RunStore>, seekerField: n
   for (const role of ROLES) {
     const rivals: Role = role === 'hider' ? 'seeker' : 'hider';
     const fixtures = panel.flatMap((p, i) =>
-      Array.from({ length: ARENAS }, (_, a) => ({ seed: CHECK_SEED + 5000 + i * ARENAS + a, opponent: p[rivals] })),
+      Array.from({ length: ARENAS }, (_, a) => ({ seed: CHECK_SEED + 5000 + i * ARENAS + a, team: (a % stores.hider.config.team!) + 1, opponent: p[rivals] })),
     );
     const results = await pool.evaluate(role, shown.map((c) => c[role]), fixtures, rules);
     scores[role] = results.map((r) => r.score);
@@ -53,6 +53,7 @@ export async function publishDuel(stores: Record<Role, RunStore>, seekerField: n
     sizes: [...config.sizes],
     realFrom: config.sketch!,
     seekerField,
+    team: config.team!,
     epochs,
   };
   mkdirSync('web/public/training', { recursive: true });

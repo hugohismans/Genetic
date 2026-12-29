@@ -148,6 +148,9 @@
         {#if chosen === 0}
           <button class="solo" aria-pressed={gazing} onclick={toggleGaze}>Regards</button>
         {/if}
+        {#if show.toggleDuo}
+          <button class="solo" aria-pressed={show.duo} onclick={() => show.toggleDuo?.()}>2 contre 2</button>
+        {/if}
         <button class="solo" aria-pressed={showBrain} onclick={() => (showBrain = !showBrain)}>Cerveau</button>
         <button class="solo" onclick={() => show.shove()}>Bousculer</button>
         <button class="solo" onclick={() => show.restart()}>{chosen === 0 ? 'Autre arène' : 'Recommencer'}</button>

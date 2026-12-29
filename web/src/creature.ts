@@ -21,8 +21,10 @@ export class CreatureView {
   private readonly mouth: THREE.Mesh;
   private nextBlink = 2;
 
-  constructor(color: number) {
+  /** `lighter` : de 0 à 1, pour distinguer deux coéquipiers. */
+  constructor(color: number, lighter = 0) {
     const skin = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
+    skin.color.lerp(new THREE.Color(0xffffff), lighter);
     const shoes = new THREE.MeshStandardMaterial({ color: 0x1b2140, roughness: 0.6 });
     const materialOf = (name: BodyName) => (name.startsWith('foot') ? shoes : skin);
 

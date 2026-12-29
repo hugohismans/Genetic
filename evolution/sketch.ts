@@ -1,6 +1,7 @@
 import type { Box, Place } from '../sim/arena.ts';
 import type { V3 } from '../sim/math.ts';
 import type { Rng } from '../sim/rng.ts';
+import type { Tool } from '../sim/tools.ts';
 import { FIELD } from '../sim/vision.ts';
 import type { Body } from './strategist.ts';
 import type { Command } from './walker.ts';
@@ -11,6 +12,7 @@ import type { Command } from './walker.ts';
  * sans être passé ensuite par la vraie physique.
  */
 const RADIUS = 0.25;
+const EYE = 1.1;
 /** Virage : le corps met du temps à lancer sa rotation, puis à l'arrêter. */
 const TURN_RATE = 1.7;
 const TURN_GAIN = 4.5;
@@ -22,6 +24,9 @@ const TRIPS = 0.025;
 const DOWN = 3.4;
 /** Balancement du regard en marchant : amplitude et cadence. */
 const SWAY = 0.2;
+/** Marche qu'on franchit sans y penser. Tomber de plus de `DROP` étale à tous les coups. */
+const STEP = 0.12;
+const DROP = 0.2;
 const SWAY_RATE = 1.6 * 2 * Math.PI;
 
 export class Pawn implements Body {
@@ -31,6 +36,7 @@ export class Pawn implements Body {
   readonly velocity: V3 = { x: 0, y: 0, z: 0 };
   readonly visible: readonly V3[];
   readonly field: number;
+  ground = 0;
   private readonly rng: Rng;
   private heading: number;
   private spin = 0;
@@ -41,7 +47,7 @@ export class Pawn implements Body {
   constructor({ x, z, yaw }: Place, rng: Rng, field = FIELD) {
     this.rng = rng;
     this.field = field;
-    this.eye = { x, y: 1.1, z };
+    this.eye = { x, y: EYE, z };
     this.visible = [this.eye];
     this.heading = yaw;
     this.drift = rng.range(-0.15, 0.15);
@@ -54,7 +60,7 @@ export class Pawn implements Body {
     return this.down > 0;
   }
 
-  step(dt: number, walls: readonly Box[], other: Pawn): void {
+  step(dt: number, walls: readonly Box[], tools: readonly Tool[], pawns: readonly Pawn[]): void {
     this.down = Math.max(0, this.down - dt);
     const speed = this.fallen ? 0 : Math.min(TOP_SPEED, this.command.speed);
     if (speed > 0 && this.rng.next() < TRIPS * dt) this.down = DOWN;
@@ -70,12 +76,55 @@ export class Pawn implements Body {
     const p = this.eye;
     p.x += this.velocity.x * dt;
     p.z += this.velocity.z * dt;
-    this.push(p.x - other.eye.x, p.z - other.eye.z, 2 * RADIUS);
+    for (const other of pawns) if (other !== this) this.push(p.x - other.eye.x, p.z - other.eye.z, 2 * RADIUS);
+    for (const tool of tools) this.shoulder(tool, walls, tools, pawns);
     for (const w of walls) {
       const nearX = Math.max(w.x - w.halfX, Math.min(w.x + w.halfX, p.x));
       const nearZ = Math.max(w.z - w.halfZ, Math.min(w.z + w.halfZ, p.z));
       this.push(p.x - nearX, p.z - nearZ, RADIUS);
     }
+    let ground = 0;
+    for (const tool of tools) if (tool.distance(p.x, p.z) === 0) ground = Math.max(ground, tool.heightAt(p.x, p.z));
+    if (ground < this.ground - DROP) this.down = DOWN;
+    this.ground = Math.min(ground, this.ground + STEP);
+    p.y = EYE + this.ground;
+  }
+
+  /** Bute-t-il sur cet outil, ou peut-il monter dessus ? Rend de combien il s'y enfonce. */
+  private bump(tool: Tool): { x: number; z: number } | null {
+    const { x, z } = this.eye;
+    const nearX = Math.max(tool.x - tool.halfX, Math.min(tool.x + tool.halfX, x));
+    const nearZ = Math.max(tool.z - tool.halfZ, Math.min(tool.z + tool.halfZ, z));
+    const dx = nearX - x;
+    const dz = nearZ - z;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= RADIUS || tool.heightAt(nearX, nearZ) <= this.ground + STEP) return null;
+    if (distance > 1e-6) return { x: (dx / distance) * (RADIUS - distance), z: (dz / distance) * (RADIUS - distance) };
+    // Le centre est dedans : on ressort par le côté le plus proche.
+    const outX = tool.halfX + RADIUS - Math.abs(x - tool.x);
+    const outZ = tool.halfZ + RADIUS - Math.abs(z - tool.z);
+    return outX < outZ ? { x: Math.sign(tool.x - x) * outX, z: 0 } : { x: 0, z: Math.sign(tool.z - z) * outZ };
+  }
+
+  /** Pousse l'outil devant soi. S'il est verrouillé ou coincé, c'est le pion qui recule. */
+  private shoulder(tool: Tool, walls: readonly Box[], tools: readonly Tool[], pawns: readonly Pawn[]): void {
+    const depth = this.bump(tool);
+    if (!depth) return;
+    if (tool.owner === null) {
+      for (const axis of ['x', 'z'] as const) {
+        const before = tool[axis];
+        tool[axis] += depth[axis];
+        const stuck =
+          walls.some((w) => overlap(w, tool)) ||
+          tools.some((t) => t !== tool && overlap(t, tool)) ||
+          pawns.some((p) => p !== this && p.bump(tool));
+        if (stuck) tool[axis] = before;
+      }
+    }
+    const left = this.bump(tool);
+    if (!left) return;
+    this.eye.x -= left.x;
+    this.eye.z -= left.z;
   }
 
   private push(dx: number, dz: number, reach: number): void {
@@ -91,3 +140,6 @@ export class Pawn implements Body {
     this.gaze.z = Math.cos(toward);
   }
 }
+
+const overlap = (a: Pick<Box, 'x' | 'z' | 'halfX' | 'halfZ'>, b: Tool) =>
+  Math.abs(a.x - b.x) < a.halfX + b.halfX && Math.abs(a.z - b.z) < a.halfZ + b.halfZ;

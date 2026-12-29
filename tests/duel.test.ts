@@ -12,7 +12,7 @@ afterAll(clean);
 it("s'arrêter puis reprendre donne exactement la même co-évolution", async () => {
   const pool = new DuelPool(2);
   // Trois générations de brouillon, puis la vraie physique.
-  const config = (name: string) => ({ name, population: 4, matches: 2, seed: 3, sketch: 3 });
+  const config = (name: string) => ({ name, population: 4, matches: 2, seed: 3, sketch: 3, team: 2 });
   const straight = new DuelSession(config(names[0]!), pool);
   for (let i = 0; i < 4; i++) await straight.advance();
 

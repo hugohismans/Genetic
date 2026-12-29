@@ -1,4 +1,4 @@
-import { STRATEGY_SIZES, type Strategist } from '../../evolution/strategist.ts';
+import { MEMORY, SENSES, STRATEGY_SIZES, type Strategist } from '../../evolution/strategist.ts';
 import { LEG_SIZES, type Walker } from '../../evolution/walker.ts';
 
 /** De quoi dessiner n'importe quel petit cerveau : le nom de ses entrées et de ses sorties, et ses valeurs. */
@@ -35,16 +35,8 @@ export const legsView = (source: () => Walker | undefined): MindView => ({
 
 export const strategyView = (source: () => Strategist | undefined): MindView => ({
   sizes: STRATEGY_SIZES,
-  senses: [
-    ['Yeux', 7],
-    ['Frôle', 5],
-    ['Adversaire', 6],
-    ['Vitesse', 2],
-    ['Temps', 2],
-    ['Chute', 1],
-    ['Mémoire', 8],
-  ],
-  outputs: [['Virage'], ['Allure'], ['', '', '', 'Mémoire', '', '', '', '']],
+  senses: [...SENSES, ['Mémoire', MEMORY]],
+  outputs: [['Virage'], ['Allure'], ['Verrou'], ['', '', '', 'Mémoire', '', '', '', '']],
   read() {
     const mind = source();
     return mind && { values: [mind.input, ...mind.network.layers], weights: mind.network.weights };

@@ -2,7 +2,7 @@ import type { LegWeights } from '../../evolution/creature.ts';
 import { hiderWins, Match } from '../../evolution/match.ts';
 import type { PublishedDuel } from '../../evolution/published-duel.ts';
 import { decodeWeights } from '../../evolution/published-run.ts';
-import { PREPARATION } from '../../sim/hide-and-seek.ts';
+import { PREPARATION, type Role } from '../../sim/hide-and-seek.ts';
 import { HIDER_COLOR, SEEKER_COLOR } from './creature.ts';
 import { strategyView } from './minds.ts';
 import type { Show } from './show.ts';
@@ -16,15 +16,17 @@ const percent = (x: number) => `${Math.round(x * 100)} %`;
 
 /** Le cache-cache : une vraie partie, simulée en direct avec les cerveaux de l'époque choisie. */
 export class HuntShow implements Show {
-  readonly hint = 'Attrapez un joueur pour le déplacer : il se débrouillera à partir de là.';
+  readonly hint = 'Attrapez un joueur, une caisse ou la rampe : ils se débrouilleront à partir de là.';
   readonly story: Story;
   readonly minds = [
-    { label: 'Cacheur', view: strategyView(() => this.match?.minds.hider) },
-    { label: 'Chercheur', view: strategyView(() => this.match?.minds.seeker) },
+    { label: 'Cacheur', view: strategyView(() => this.mind('hider')) },
+    { label: 'Chercheur', view: strategyView(() => this.mind('seeker')) },
   ];
   index = $state(0);
   headline = $state('');
   alert = $state(false);
+  /** Deux joueurs par équipe au lieu d'un. */
+  duo = $state(false);
   private readonly stage: Stage;
   private readonly duel: PublishedDuel;
   private readonly legs: LegWeights;
@@ -62,21 +64,33 @@ export class HuntShow implements Show {
     this.start();
   }
 
+  toggleDuo(): void {
+    this.duo = !this.duo;
+    this.start();
+  }
+
   watch(): void {
     const { match } = this;
     if (!match) return;
     const { referee } = match;
     this.stage.showHunt(match);
-    this.alert = referee.spotted && !referee.over;
+    const seen = referee.spotted.filter(Boolean).length;
+    this.alert = seen > 0 && !referee.over;
     if (!referee.over) {
       this.endedAt = match.time;
-      if (referee.preparing) this.headline = `Le chercheur compte… ${Math.ceil(PREPARATION - referee.time)}`;
-      else this.headline = `${referee.spotted ? 'Vu !' : 'Bien caché'} · invisible ${percent(referee.hiderScore())}`;
+      if (referee.preparing) this.headline = `${this.duo ? 'Les chercheurs comptent' : 'Le chercheur compte'}… ${Math.ceil(PREPARATION - referee.time)}`;
+      else {
+        const state = this.duo ? (['Bien cachés', 'Un cacheur vu !', 'Tous vus !'][seen] ?? '') : seen ? 'Vu !' : 'Bien caché';
+        this.headline = `${state} · ${this.duo ? 'invisibles' : 'invisible'} ${percent(referee.hiderScore())}`;
+      }
       return;
     }
     const hidden = referee.hiderScore();
     if (referee.cheated) this.headline = 'Hors jeu ! On recommence.';
-    else this.headline = `Invisible ${percent(hidden)} du temps : ${hiderWins(hidden) ? 'le cacheur' : 'le chercheur'} gagne !`;
+    else {
+      const winner = hiderWins(hidden) ? 'cacheur' : 'chercheur';
+      this.headline = `Invisible${this.duo ? 's' : ''} ${percent(hidden)} du temps : ${this.duo ? `les ${winner}s gagnent` : `le ${winner} gagne`} !`;
+    }
     if (match.time - this.endedAt > PAUSE && !match.isHolding) this.restart();
   }
 
@@ -91,10 +105,14 @@ export class HuntShow implements Show {
     }
   }
 
+  private mind(role: Role) {
+    return this.match?.players.find((p) => p.role === role)?.mind;
+  }
+
   private start(): void {
     const { hider, seeker } = this.duel.epochs[this.index]!;
     const brains = { hider: decodeWeights(hider.weights), seeker: decodeWeights(seeker.weights) };
-    this.match = new Match(this.seed, brains, this.legs, this.duel.seekerField);
+    this.match = new Match({ seed: this.seed, team: this.duo ? 2 : 1, seekerField: this.duel.seekerField }, brains, this.legs);
     this.endedAt = 0;
     this.stage.showArena(this.match);
   }

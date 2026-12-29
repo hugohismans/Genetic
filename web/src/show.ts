@@ -19,6 +19,9 @@ export interface Show {
   /** Un appui bref sur le sol. */
   tap(x: number, z: number): void;
   shove(): void;
+  /** Pour les spectacles qui se jouent aussi à deux contre deux. */
+  readonly duo?: boolean;
+  toggleDuo?(): void;
 }
 
 export const seconds = (t: number) =>

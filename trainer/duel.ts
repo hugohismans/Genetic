@@ -16,6 +16,7 @@ const { values } = parseArgs({
     matches: { type: 'string', default: '8' },
     seed: { type: 'string', default: '1' },
     sketch: { type: 'string', default: '2000' },
+    team: { type: 'string', default: '2' },
     generations: { type: 'string', default: '2200' },
     threads: { type: 'string' },
   },
@@ -30,6 +31,7 @@ const session = new DuelSession(
     matches: Number(values.matches),
     seed: Number(values.seed),
     sketch: Number(values.sketch),
+    team: Number(values.team),
   },
   pool,
 );
