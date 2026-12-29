@@ -24,6 +24,8 @@ export class Stage {
   speed = 1;
   paused = false;
   onFrame: (() => void) | undefined;
+  /** Un appui bref sur le plateau, en coordonnées du sol. */
+  onTap: ((x: number, z: number) => void) | undefined;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -38,9 +40,12 @@ export class Stage {
   private sim: Simulation | undefined;
   private tracked: Tracked[] = [];
   private debt = 0;
+  private shift = 0.09;
   private last = 0;
   private pointer: number | null = null;
   private holdsCreature = false;
+  private tap: { id: number; x: number; y: number; at: number } | null = null;
+  private readonly flag = buildFlag();
 
   private readonly canvas: HTMLCanvasElement;
 
@@ -66,6 +71,7 @@ export class Stage {
     this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
 
     this.buildPlayground();
+    this.scene.add(this.flag);
     this.scene.add(...this.creature.parts);
 
     this.resizer = new ResizeObserver(() => this.resize());
@@ -98,6 +104,16 @@ export class Stage {
       ...sim.biped.bodies.map((body, i) => track(body, this.creature.parts[i]!)),
       ...sim.crates.map((body, i) => track(body, this.crates[i]!)),
     ];
+  }
+
+  showFlag(x: number, z: number): void {
+    this.flag.position.set(x, 0, z);
+  }
+
+  /** Part de la hauteur masquée en haut et en bas par l'interface : la scène se centre entre les deux. */
+  setInsets(top: number, bottom: number): void {
+    this.shift = (bottom - top) / 2;
+    this.resize();
   }
 
   dispose(): void {
@@ -149,13 +165,17 @@ export class Stage {
   }
 
   private readonly pointerDown = (event: PointerEvent): void => {
+    if (!event.isPrimary) this.tap = null;
     if (!this.sim || this.pointer !== null || !event.isPrimary || event.button !== 0) return;
     const { origin, direction } = this.aim(event);
     const point = this.sim.grab(
       { x: origin.x, y: origin.y, z: origin.z },
       { x: direction.x, y: direction.y, z: direction.z },
     );
-    if (!point) return;
+    if (!point) {
+      this.tap = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp };
+      return;
+    }
     this.pointer = event.pointerId;
     this.holdsCreature = this.sim.holdsCreature;
     this.controls.enabled = false;
@@ -176,7 +196,15 @@ export class Stage {
   };
 
   private readonly pointerUp = (event: PointerEvent): void => {
-    if (event.pointerId === this.pointer) this.drop();
+    if (event.pointerId === this.pointer) return this.drop();
+    const { tap } = this;
+    this.tap = null;
+    if (!tap || event.type !== 'pointerup' || event.pointerId !== tap.id) return;
+    const still = Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 8;
+    if (!still || event.timeStamp - tap.at > 400) return;
+    this.dragPlane.constant = 0;
+    if (!this.aim(event).intersectPlane(this.dragPlane, this.dragPoint)) return;
+    if (this.dragPoint.length() < GROUND_RADIUS - 0.4) this.onTap?.(this.dragPoint.x, this.dragPoint.z);
   };
 
   private drop(): void {
@@ -240,7 +268,7 @@ export class Stage {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Remonte l'image pour laisser la place aux commandes, en bas.
-    this.camera.setViewOffset(w, h, 0, h * 0.09, w, h);
+    this.camera.setViewOffset(w, h, 0, h * this.shift, w, h);
   }
 
   /** Tout le plateau en paysage ; en vertical, on se rapproche de la créature et des caisses. */
@@ -253,6 +281,28 @@ export class Stage {
       .add(this.controls.target);
     this.controls.update();
   }
+}
+
+function buildFlag(): THREE.Group {
+  const flag = new THREE.Group();
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.018, 0.8, 12),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }),
+  );
+  pole.position.y = 0.4;
+  const triangle = new THREE.Shape([
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.34, 0.12),
+    new THREE.Vector2(0, 0.24),
+  ]);
+  const cloth = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(triangle, { depth: 0.015, bevelEnabled: false }),
+    new THREE.MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.7 }),
+  );
+  cloth.position.set(0.01, 0.55, 0);
+  flag.add(pole, cloth);
+  flag.traverse((o) => (o.castShadow = true));
+  return flag;
 }
 
 function readPose(t: Tracked): void {

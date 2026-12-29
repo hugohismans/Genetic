@@ -37,4 +37,9 @@ export class Rng {
   range(min: number, max: number): number {
     return min + (max - min) * this.next();
   }
+
+  /** Loi normale centrée réduite. Sans valeur mise en cache, pour que `state` suffise à reprendre. */
+  gaussian(): number {
+    return Math.sqrt(-2 * Math.log(1 - this.next())) * Math.cos(2 * Math.PI * this.next());
+  }
 }

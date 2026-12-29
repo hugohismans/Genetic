@@ -11,6 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "headless": "node trainer/headless.ts",
+    "train": "node trainer/train.ts",
     "bench": "node trainer/bench.ts",
     "test": "vitest run",
     "check": "tsc -p tsconfig.sim.json && tsc -p tsconfig.node.json && svelte-check --tsconfig tsconfig.web.json"

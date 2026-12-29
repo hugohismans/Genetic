@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2023"], "types": ["node"] },
-  "include": ["trainer", "tests", "vite.config.ts"]
+  "include": ["evolution", "trainer", "tests", "vite.config.ts"]
 }

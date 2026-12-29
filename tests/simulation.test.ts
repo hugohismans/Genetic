@@ -21,13 +21,13 @@ function play(options: SimulationOptions, steps = 600): string {
 
 describe('déterminisme', () => {
   it.each(REFLEXES)('même graine, même résultat au bit près (%s)', (reflex) => {
-    const first = play({ seed: 7, reflex });
-    play({ seed: 99, reflex: 'wiggle' }, 50);
-    expect(play({ seed: 7, reflex })).toBe(first);
+    const first = play({ seed: 7, control: reflex });
+    play({ seed: 99, control: 'wiggle' }, 50);
+    expect(play({ seed: 7, control: reflex })).toBe(first);
   });
 
   it('une autre graine donne un autre mouvement', () => {
-    expect(play({ seed: 7, reflex: 'wiggle' })).not.toBe(play({ seed: 8, reflex: 'wiggle' }));
+    expect(play({ seed: 7, control: 'wiggle' })).not.toBe(play({ seed: 8, control: 'wiggle' }));
   });
 
   it('le générateur aléatoire reprend là où il en était', () => {
@@ -42,7 +42,7 @@ describe('main', () => {
   const down = { x: 0, y: -1, z: 0 };
 
   it('soulève une caisse, la promène et la repose', () => {
-    const sim = new Simulation({ seed: 1, reflex: 'pose' });
+    const sim = new Simulation({ seed: 1, control: 'pose' });
     sim.step();
     const crate = sim.crates[0]!;
     const { x, z } = crate.translation();
@@ -59,7 +59,7 @@ describe('main', () => {
   });
 
   it('soulève la créature entière', () => {
-    const sim = new Simulation({ seed: 1, reflex: 'limp' });
+    const sim = new Simulation({ seed: 1, control: 'limp' });
     sim.step();
     expect(sim.grab({ x: 0, y: 5, z: 0.02 }, down)).not.toBeNull();
     expect(sim.holdsCreature).toBe(true);
@@ -70,7 +70,7 @@ describe('main', () => {
   });
 
   it("ne saisit ni le sol ni le vide", () => {
-    const sim = new Simulation({ seed: 1, reflex: 'pose' });
+    const sim = new Simulation({ seed: 1, control: 'pose' });
     sim.step();
     expect(sim.grab({ x: 4, y: 5, z: 4 }, down)).toBeNull();
     expect(sim.grab({ x: 0, y: 5, z: 0 }, { x: 0, y: 1, z: 0 })).toBeNull();

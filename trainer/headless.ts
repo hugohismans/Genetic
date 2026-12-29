@@ -16,7 +16,7 @@ if (!REFLEXES.includes(values.reflex as Reflex)) {
 }
 
 await initPhysics();
-const sim = new Simulation({ seed: Number(values.seed), reflex: values.reflex as Reflex });
+const sim = new Simulation({ seed: Number(values.seed), control: values.reflex as Reflex });
 let fall: number | undefined;
 console.log('temps   hauteur  aplomb');
 for (let i = 0; i < Number(values.steps); i++) {

@@ -13,7 +13,8 @@ export const STEPS_PER_DECISION = 2;
 /** Le sol est un disque : au-delà du bord, on tombe. */
 export const GROUND_RADIUS = 6;
 
-export function createWorld(): World {
+/** `endless` : sol sans bord, pour juger la marche sans qu'elle s'arrête au vide. */
+export function createWorld(endless = false): World {
   const R = physics();
   const world = new R.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = DT;
@@ -21,7 +22,9 @@ export function createWorld(): World {
   // L'évolution apprendrait à patiner. À 4, il reste ~2 mm/s.
   world.integrationParameters.numInternalPgsIterations = 4;
   world.createCollider(
-    R.ColliderDesc.cylinder(0.25, GROUND_RADIUS).setTranslation(0, -0.25, 0).setFriction(1),
+    (endless ? R.ColliderDesc.cuboid(100, 0.25, 100) : R.ColliderDesc.cylinder(0.25, GROUND_RADIUS))
+      .setTranslation(0, -0.25, 0)
+      .setFriction(1),
   );
   return world;
 }
@@ -50,7 +53,8 @@ function createCrate(world: World, { x, z, yaw }: Spawn): RigidBody {
 
 export interface SimulationOptions {
   seed: number;
-  reflex: Reflex;
+  /** Un réflexe sans cerveau, ou n'importe quelle commande construite autour du corps. */
+  control: Reflex | ((biped: Biped, rng: Rng) => Controller);
   spawn?: Spawn;
 }
 
@@ -69,7 +73,9 @@ export class Simulation {
     this.world = createWorld();
     this.biped = new Biped(this.world, options.spawn ?? { x: 0, z: 0, yaw: 0 });
     this.crates = CRATES.map((spawn) => createCrate(this.world, spawn));
-    this.control = createReflex(options.reflex, this.rng);
+    const { control } = options;
+    this.control =
+      typeof control === 'string' ? createReflex(control, this.rng) : control(this.biped, this.rng);
   }
 
   get time(): number {
