@@ -3,7 +3,7 @@ import type { V3 } from './math.ts';
 import { physics, type World } from './rapier.ts';
 
 /** Largeur du champ de vision, en radians, et portée en mètres. */
-export const FIELD = (120 * Math.PI) / 180;
+export const FIELD = (90 * Math.PI) / 180;
 export const RANGE = 8;
 
 export interface Viewer {

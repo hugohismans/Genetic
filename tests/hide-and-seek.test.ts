@@ -134,7 +134,7 @@ it('le cerveau de la stratégie ne préfère ni la gauche ni la droite', () => {
     return { eye, gaze: { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, visible: [eye], velocity: { x: 0.3 * Math.sign(x), y: 0, z: 0.4 }, fallen: false };
   };
   const side = (s: number) => {
-    const mind = new Strategist(weights(4));
+    const mind = new Strategist(weights(4), 'hider');
     const space = new BoxSpace([{ x: s * 1, z: 2, halfX: 0.5, halfZ: 0.1, height: 2 }]);
     const command = { heading: 0, speed: 0 };
     for (let i = 0; i < 6; i++) mind.decide(command, body(s * 0.5, 0, s * 0.2), body(s * -0.6, 3, s * 2), space, i, false);

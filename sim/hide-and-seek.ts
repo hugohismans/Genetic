@@ -9,6 +9,9 @@ export const MATCH = PREPARATION + CHASE;
 
 export type Role = 'hider' | 'seeker';
 
+/** Allure la plus vive, en m/s. Le chercheur est un peu plus lent : un cacheur repéré peut s'échapper. */
+export const TOP_SPEED: Record<Role, number> = { hider: 0.9, seeker: 0.7 };
+
 /** Ce que les règles savent d'un joueur, quel que soit son corps. */
 export interface Player extends Viewer {
   /** Les points de son corps qu'on peut apercevoir. */

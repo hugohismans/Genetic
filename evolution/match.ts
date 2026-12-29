@@ -71,7 +71,7 @@ export class Match extends Scene {
     this.hider = new Creature(this.world, this.layout.hider, legs);
     this.seeker = new Creature(this.world, this.layout.seeker, legs);
     this.bipeds = [this.hider.biped, this.seeker.biped];
-    this.minds = { hider: new Strategist(brains.hider), seeker: new Strategist(brains.seeker) };
+    this.minds = { hider: new Strategist(brains.hider, 'hider'), seeker: new Strategist(brains.seeker, 'seeker') };
     this.space = new PhysicsSpace(this.world);
     this.referee = new Referee(this.space);
   }
@@ -123,7 +123,7 @@ export function playSketch(
   const space = new BoxSpace(layout.walls);
   const hider = new Pawn(layout.hider, rng);
   const seeker = new Pawn(layout.seeker, rng);
-  const minds = { hider: new Strategist(brains.hider), seeker: new Strategist(brains.seeker) };
+  const minds = { hider: new Strategist(brains.hider, 'hider'), seeker: new Strategist(brains.seeker, 'seeker') };
   const referee = new Referee(space);
   let turns = 0;
   let hiderDown = 0;

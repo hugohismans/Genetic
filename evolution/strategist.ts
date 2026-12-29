@@ -1,6 +1,6 @@
 import type { V3 } from '../sim/math.ts';
 import { canSee, RANGE, type Space, type Viewer } from '../sim/vision.ts';
-import { PREPARATION, CHASE } from '../sim/hide-and-seek.ts';
+import { CHASE, PREPARATION, TOP_SPEED, type Role } from '../sim/hide-and-seek.ts';
 import { Network } from './network.ts';
 import { headingFrom, type Command } from './walker.ts';
 
@@ -9,7 +9,7 @@ export const STRATEGY_HZ = 6;
 
 const DEGREE = Math.PI / 180;
 /** Les yeux, dans le champ de vision ; puis les « moustaches » : les murs proches, tout autour. */
-const EYES = [0, 15, -15, 30, -30, 52, -52].map((a) => a * DEGREE);
+const EYES = [0, 15, -15, 30, -30, 44, -44].map((a) => a * DEGREE);
 const WHISKERS = [90, -90, 135, -135, 180].map((a) => a * DEGREE);
 const WHISKER_RANGE = 2;
 export const RAYS = [
@@ -28,7 +28,6 @@ export const STRATEGY_SIZES = [SENSES + MEMORY, 24, 2 + MEMORY] as const;
 /** Le cap se corrige au plus de `STEER` par décision, et ne s'éloigne jamais du corps de plus de `LEAD` : au-delà, les jambes s'emmêlent. */
 const STEER = 30 * DEGREE;
 const LEAD = 80 * DEGREE;
-const TOP_SPEED = 0.9;
 
 /** Ce que le cerveau de la stratégie a besoin de savoir d'un corps. */
 export interface Body extends Viewer {
@@ -48,6 +47,7 @@ export class Strategist {
   /** Longueur de chaque rayon au dernier regard, dans l'ordre de `RAYS`. */
   readonly rays = new Float32Array(RAYS.length);
   sees = false;
+  private readonly topSpeed: number;
   private readonly mirrored = new Float32Array(STRATEGY_SIZES[0]);
   private readonly memory = new Float32Array(MEMORY);
   private readonly mirroredMemory = new Float32Array(MEMORY);
@@ -55,7 +55,8 @@ export class Strategist {
   private course: number | undefined;
   private readonly ray: V3 = { x: 0, y: 0, z: 0 };
 
-  constructor(weights: Float32Array) {
+  constructor(weights: Float32Array, role: Role) {
+    this.topSpeed = TOP_SPEED[role];
     this.network = new Network(STRATEGY_SIZES, weights);
   }
 
@@ -77,7 +78,7 @@ export class Strategist {
     this.course = heading + Math.max(-LEAD, Math.min(LEAD, Math.atan2(Math.sin(lead), Math.cos(lead))));
     command.heading = this.course;
     const pace = (0.5 * (speed + speedM) + 1) / 2;
-    command.speed = pace < 0.2 ? 0 : pace * TOP_SPEED;
+    command.speed = pace < 0.2 ? 0 : pace * this.topSpeed;
   }
 
   private think(input: Float32Array, memory: Float32Array): [number, number] {
