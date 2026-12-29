@@ -13,7 +13,7 @@
   const x = (generation: number) => Math.sqrt(generation / last) * W;
   const top = $derived(Math.max(...run.curve.map((c) => c[1]), 0.1));
   const y = (score: number) => H - 6 - (Math.max(0, score) / top) * (H - 14);
-  const line = $derived(run.curve.map(([g, s]) => `${x(g).toFixed(1)},${y(s).toFixed(1)}`).join(' '));
+  const line = $derived(run.curve.filter(([g]) => g <= last).map(([g, s]) => `${x(g).toFixed(1)},${y(s).toFixed(1)}`).join(' '));
   const starts = $derived(
     champions.filter((c, i) => i > 0 && c.lesson !== champions[i - 1]!.lesson).map((c) => x(c.generation)),
   );

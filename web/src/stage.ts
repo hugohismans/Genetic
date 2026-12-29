@@ -237,7 +237,7 @@ export class Stage {
       this.scene.add(mesh);
     };
     board(GROUND_RADIUS, 0.5, -0.25, 0x3fae74);
-    board(GROUND_RADIUS + 0.25, 0.35, -0.5, 0xffffff);
+    board(GROUND_RADIUS + 0.25, 0.35, -0.5, 0xd9573c);
 
     // Marquage de cour de récré, au ras du sol : purement visuel.
     const paint = new THREE.MeshStandardMaterial({ color: 0xe9fbe9, roughness: 1 });
