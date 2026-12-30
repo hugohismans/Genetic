@@ -9,8 +9,8 @@ export const MATCH = PREPARATION + CHASE;
 
 export type Role = 'hider' | 'seeker';
 
-/** Allure la plus vive, en m/s. Le chercheur est un peu plus lent : un cacheur repéré peut s'échapper. */
-export const TOP_SPEED: Record<Role, number> = { hider: 0.9, seeker: 0.7 };
+/** Allure la plus vive, en m/s. La même pour tous : fuir ne suffit pas, il faut ruser. */
+export const TOP_SPEED = 0.9;
 
 /**
  * Le chercheur voit plus ou moins large : c'est le réglage qui équilibre le jeu. Il est cherché

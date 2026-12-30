@@ -39,7 +39,7 @@ export function createLayout(rng: Rng, team: number): Layout {
   // La cabane se dessine dans le coin positif, puis on la retourne vers un coin au hasard.
   const inner = ARENA_HALF - rng.range(2.8, 3.6);
   const doorAt = () => rng.range(inner + 0.4 + DOOR / 2, ARENA_HALF - 0.4 - DOOR / 2);
-  const both = rng.next() < 0.3;
+  const both = rng.next() < 0.2;
   const first = rng.next() < 0.5;
   // Une porte dans le mur qui longe Z, dans celui qui longe X, ou dans les deux.
   const doorZ = both || first ? doorAt() : null;
@@ -53,7 +53,7 @@ export function createLayout(rng: Rng, team: number): Layout {
   const anywhere = () => rng.range(-ARENA_HALF, ARENA_HALF);
   const outside = (x: number, z: number) => x < inner || z < inner;
 
-  for (let left = 2 + Math.floor(rng.next() * 2), tries = 0; left > 0 && tries < 60; tries++) {
+  for (let left = 1 + Math.floor(rng.next() * 2), tries = 0; left > 0 && tries < 60; tries++) {
     const long = rng.range(0.7, 1.2);
     const wall = { x: anywhere(), z: anywhere(), halfX: WALL_HALF, halfZ: long, height: WALL_HEIGHT };
     if (rng.next() < 0.5) [wall.halfX, wall.halfZ] = [wall.halfZ, wall.halfX];
@@ -78,15 +78,15 @@ export function createLayout(rng: Rng, team: number): Layout {
     return false;
   };
   // Une caisse par porte, dans la cabane, plus ou moins loin de l'ouverture.
-  const behind = () => inner + WALL_HALF + CRATE.half + rng.range(0.03, 1.5);
+  const behind = () => inner + WALL_HALF + CRATE.thick + rng.range(0.03, 1.8);
   const beside = (door: number) => door + rng.range(-0.3, 0.3);
-  if (doorZ !== null) drop('crate', 0, () => ({ x: behind(), z: beside(doorZ) }));
+  if (doorZ !== null) drop('crate', 1, () => ({ x: behind(), z: beside(doorZ) }));
   if (doorX !== null) drop('crate', 0, () => ({ x: beside(doorX), z: behind() }));
   const open = () => {
     const spot = { x: anywhere(), z: anywhere() };
     return outside(spot.x, spot.z) ? spot : { x: anywhere(), z: rng.range(-ARENA_HALF, inner) };
   };
-  if (rng.next() < 0.5) drop('crate', 0, open);
+  if (rng.next() < 0.5) drop('crate', rng.next() < 0.5 ? 0 : 1, open);
   // La rampe est tantôt tournée vers la cabane, tantôt n'importe où.
   const alongX = rng.next() < 0.5;
   const facing = () => {
@@ -108,7 +108,7 @@ export function createLayout(rng: Rng, team: number): Layout {
     }
     return { ...spot, yaw: rng.range(-Math.PI, Math.PI) };
   };
-  const hiders = Array.from({ length: team }, () => stand(rng.next() < 0.75));
+  const hiders = Array.from({ length: team }, () => stand(rng.next() < 0.85));
   const seekers = Array.from({ length: team }, () => stand(false));
 
   const flipX = rng.next() < 0.5 ? -1 : 1;

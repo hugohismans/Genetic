@@ -108,7 +108,7 @@ export class Strategist {
     this.course = heading + Math.max(-LEAD, Math.min(LEAD, Math.atan2(Math.sin(lead), Math.cos(lead))));
     command.heading = this.course;
     const pace = (0.5 * (orders[1]! + mirroredOrders[1]!) + 1) / 2;
-    command.speed = pace < 0.2 ? 0 : pace * TOP_SPEED[this.role];
+    command.speed = pace < 0.2 ? 0 : pace * TOP_SPEED;
     const key = 0.5 * (orders[2]! + mirroredOrders[2]!);
     return Math.abs(key) < HESITATION || self.fallen ? 0 : key;
   }

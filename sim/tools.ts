@@ -4,8 +4,8 @@ import { physics, type RigidBody, type World } from './rapier.ts';
 
 export type ToolKind = 'crate' | 'ramp';
 
-/** Aussi haute qu'un mur, et plus large qu'une porte : une caisse peut la boucher. */
-export const CRATE = { half: 0.55, height: 1.25 } as const;
+/** Longue et plate, aussi haute qu'un mur : poussée par son grand côté, une caisse bouche une porte. */
+export const CRATE = { long: 0.75, thick: 0.25, height: 1.25 } as const;
 /** Assez douce pour ces jambes-là, assez haute pour regarder par-dessus un mur. */
 export const RAMP = { slope: (17 * Math.PI) / 180, height: 0.45, width: 1, top: 0.6 } as const;
 export const RAMP_LENGTH = RAMP.height / Math.tan(RAMP.slope) + RAMP.top;
@@ -16,7 +16,7 @@ export const REACH = 0.6;
 const MASS = 5;
 const SKID = 0.012;
 
-/** Quart de tour du sens de montée : 0 = +Z, 1 = +X, 2 = -Z, 3 = -X. */
+/** Quart de tour du sens de montée : 0 = +Z, 1 = +X, 2 = -Z, 3 = -X. Le grand côté d'une caisse lui fait face. */
 export type Turn = 0 | 1 | 2 | 3;
 
 export interface ToolSpec {
@@ -45,8 +45,8 @@ export class Tool implements ToolSpec {
     this.turn = turn;
     this.x = x;
     this.z = z;
-    const across = kind === 'crate' ? CRATE.half : RAMP.width / 2;
-    const along = kind === 'crate' ? CRATE.half : RAMP_LENGTH / 2;
+    const across = kind === 'crate' ? CRATE.long : RAMP.width / 2;
+    const along = kind === 'crate' ? CRATE.thick : RAMP_LENGTH / 2;
     this.halfX = turn % 2 ? along : across;
     this.halfZ = turn % 2 ? across : along;
   }
@@ -91,18 +91,21 @@ export function createTool(world: World, tool: Tool): RigidBody {
   const body = world.createRigidBody(
     R.RigidBodyDesc.dynamic().setTranslation(tool.x, SKID, tool.z).lockRotations(),
   );
-  const { half, height } = CRATE;
+  const { long, thick, height } = CRATE;
   const yaw = (tool.turn * Math.PI) / 2;
   const turned = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
   const shape = crate
-    ? R.ColliderDesc.roundCuboid(half - 0.02, height / 2 - 0.02, half - 0.02, 0.02).setTranslation(0, height / 2, 0)
+    ? R.ColliderDesc.roundCuboid(long - 0.02, height / 2 - 0.02, thick - 0.02, 0.02)
+        .setTranslation(0, height / 2, 0)
+        .setRotation(turned)
     : R.ColliderDesc.convexHull(rampPoints())!.setRotation(turned);
   world.createCollider(shape.setMass(MASS).setFriction(crate ? 0.4 : 1), body);
-  const long = (crate ? half : RAMP_LENGTH / 2) - 0.1;
-  for (const side of [-0.35, 0.35]) {
+  const skate = (crate ? thick : RAMP_LENGTH / 2) - 0.05;
+  const apart = crate ? 0.55 : 0.35;
+  for (const side of [-apart, apart]) {
     const [x, z] = tool.turn % 2 ? [0, side] : [side, 0];
     world.createCollider(
-      R.ColliderDesc.cuboid(tool.turn % 2 ? long : 0.05, 0.02, tool.turn % 2 ? 0.05 : long)
+      R.ColliderDesc.cuboid(tool.turn % 2 ? skate : 0.05, 0.02, tool.turn % 2 ? 0.05 : skate)
         .setTranslation(x, 0.02 - SKID, z)
         .setMass(0.01)
         .setFriction(0.3)

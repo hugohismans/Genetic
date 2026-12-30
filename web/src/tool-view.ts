@@ -20,7 +20,8 @@ export class ToolView {
   constructor(tool: Tool) {
     this.tool = tool;
     const crate = tool.kind === 'crate';
-    const side = 2 * CRATE.half;
+    const box = (extra: number, height: number, round: number) =>
+      new RoundedBoxGeometry(2 * tool.halfX + extra, height, 2 * tool.halfZ + extra, 4, round);
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = this.object) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = true;
@@ -31,10 +32,10 @@ export class ToolView {
     };
     const skin = new THREE.MeshStandardMaterial({ color: crate ? CRATE_COLOR : RAMP_COLOR, roughness: 0.65 });
     if (crate) {
-      add(new RoundedBoxGeometry(side, CRATE.height, side, 4, 0.05), skin).position.y = CRATE.height / 2;
+      add(box(0, CRATE.height, 0.05), skin).position.y = CRATE.height / 2;
       const trim = new THREE.MeshStandardMaterial({ color: EDGE, roughness: 0.7 });
       for (const y of [0.16, CRATE.height - 0.16]) {
-        add(new RoundedBoxGeometry(side + 0.03, 0.1, side + 0.03, 3, 0.03), trim).position.y = y;
+        add(box(0.03, 0.1, 0.03), trim).position.y = y;
       }
     } else {
       const points = rampPoints();
