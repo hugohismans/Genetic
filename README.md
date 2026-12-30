@@ -57,6 +57,7 @@ jamais vus à l'entraînement.
 ```sh
 npm run duel                                               # cacheurs et chercheurs, l'un contre l'autre
 npm run duel -- --name essai --sketch 500 --generations 600
+npm run duel -- --name caisses                             # reprend l'entraînement de l'étape 5
 ```
 
 Une partie : 12 s où le chercheur compte, aveugle et immobile, puis 36 s de recherche. Le cacheur

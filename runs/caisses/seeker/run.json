@@ -1,0 +1,16 @@
+{
+  "name": "caisses/seeker",
+  "createdAt": "2026-12-30T04:30:10.625Z",
+  "role": "seeker",
+  "sketch": 2000,
+  "team": 2,
+  "optimizer": "es",
+  "population": 128,
+  "trials": 8,
+  "seed": 1,
+  "sizes": [
+    76,
+    32,
+    11
+  ]
+}
