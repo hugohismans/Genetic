@@ -69,20 +69,27 @@ it('perché sur la rampe, on voit derrière un mur', () => {
 });
 
 /** Marche tout droit vers +Z pendant `seconds`, face à cet outil, avec un vrai corps ou un pion. */
-function walkInto(real: boolean, spec: ToolSpec, walls: Box[], locked: boolean, seconds: number): { tool: Tool; top: number } {
+function walkInto(real: boolean, spec: ToolSpec, walls: Box[], locked: boolean, seconds: number, haltAt = Infinity): { tool: Tool; top: number; falls: number } {
   const tool = new Tool(spec);
   if (locked) tool.owner = 'hider';
   const place = { x: 0.1, z: 0, yaw: 0.2 };
   let top = 0;
+  let falls = 0;
+  /** Regarde où il en est, et l'arrête à la hauteur voulue. */
+  const check = ({ ground, fallen, command }: Pawn | Creature) => {
+    top = Math.max(top, ground);
+    if (ground > haltAt) command.speed = 0;
+    if (fallen) falls++;
+  };
   if (!real) {
     // Une graine où il ne trébuche pas en route : ses chutes sont tirées au sort.
     const pawn = new Pawn(place, new Rng(4));
     Object.assign(pawn.command, { heading: 0, speed: 0.8 });
     for (let i = 0; i < 30 * seconds; i++) {
       pawn.step(1 / 30, walls, [tool], [pawn]);
-      top = Math.max(top, pawn.ground);
+      check(pawn);
     }
-    return { tool, top };
+    return { tool, top, falls };
   }
   const world = createWorld(true);
   buildWalls(world, walls);
@@ -94,12 +101,12 @@ function walkInto(real: boolean, spec: ToolSpec, walls: Box[], locked: boolean, 
     if (i % STEPS_PER_DECISION === 0) creature.legs.decide();
     world.step();
     creature.observe();
-    top = Math.max(top, creature.ground);
+    check(creature);
   }
   tool.x = body.translation().x;
   tool.z = body.translation().z;
   world.free();
-  return { tool, top };
+  return { tool, top, falls };
 }
 
 describe.each([['vraie physique', true], ['pion', false]] as const)('%s', (_, real) => {
@@ -118,5 +125,10 @@ describe.each([['vraie physique', true], ['pion', false]] as const)('%s', (_, re
     const ramp: ToolSpec = { kind: 'ramp', x: 0, z: 0.5 + RAMP_LENGTH / 2, turn: 0 };
     expect(walkInto(real, ramp, [], true, 6).top).toBeGreaterThan(0.8 * RAMP.height);
     expect(walkInto(real, { ...ramp, turn: 2 }, [], true, 6).top).toBeLessThan(0.3 * RAMP.height);
+  });
+  it("on tient debout sur le plateau, mais s'arrêter dans la pente fait basculer", () => {
+    const ramp: ToolSpec = { kind: 'ramp', x: 0, z: 0.5 + RAMP_LENGTH / 2, turn: 0 };
+    expect(walkInto(real, ramp, [], true, 12, 0.43).falls).toBe(0);
+    expect(walkInto(real, ramp, [], true, 12, 0.3).falls).toBeGreaterThan(0);
   });
 });

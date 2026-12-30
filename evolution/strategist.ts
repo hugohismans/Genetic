@@ -28,7 +28,7 @@ export const SENSES = [
   ['Adversaire', 6],
   ['Allié', 4],
   ['Caisse proche', 4],
-  ['Rampe proche', 4],
+  ['Rampe proche', 6],
   ['Outil', 6],
   ['Corps', 4],
   ['Temps', 2],
@@ -178,6 +178,11 @@ export class Strategist {
       if (!near) continue;
       x[at] = 1;
       x[at + 3] = 1 - toward(at + 1, near.x, near.z) / RANGE;
+      if (kind === 'crate') continue;
+      // Par quel côté elle se monte.
+      const up = (near.turn * Math.PI) / 2 - heading;
+      x[at + 4] = Math.sin(up);
+      x[at + 5] = Math.cos(up);
     }
     const tool = toolInReach(tools, eye.x, eye.z);
     if (tool) {
@@ -239,4 +244,4 @@ RAYS.forEach(({ angle }, i) => {
   const found = RAYS.findIndex((r) => Math.abs(r.angle + angle) < 1e-9);
   for (const start of [WALL, CRATE, RAMP]) MIRROR[start + i] = start + (found < 0 ? i : found);
 });
-for (const i of [FOE + 1, FOE + 4, FRIEND + 1, NEAR_CRATE + 1, NEAR_RAMP + 1, TOOL + 1, SELF]) SIGN[i] = -1;
+for (const i of [FOE + 1, FOE + 4, FRIEND + 1, NEAR_CRATE + 1, NEAR_RAMP + 1, NEAR_RAMP + 4, TOOL + 1, SELF]) SIGN[i] = -1;

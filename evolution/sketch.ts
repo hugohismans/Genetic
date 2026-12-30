@@ -1,7 +1,7 @@
 import type { Box, Place } from '../sim/arena.ts';
 import type { V3 } from '../sim/math.ts';
 import type { Rng } from '../sim/rng.ts';
-import type { Tool } from '../sim/tools.ts';
+import { RAMP, type Tool } from '../sim/tools.ts';
 import { FIELD } from '../sim/vision.ts';
 import type { Body } from './strategist.ts';
 import type { Command } from './walker.ts';
@@ -13,6 +13,8 @@ import type { Command } from './walker.ts';
  */
 const RADIUS = 0.25;
 const EYE = 1.1;
+/** Hauteur des yeux d'un corps à terre. */
+const LYING = 0.3;
 /** Virage : le corps met du temps à lancer sa rotation, puis à l'arrêter. */
 const TURN_RATE = 1.7;
 const TURN_GAIN = 4.5;
@@ -25,8 +27,12 @@ const DOWN = 3.4;
 /** Balancement du regard en marchant : amplitude et cadence. */
 const SWAY = 0.2;
 /** Marche qu'on franchit sans y penser. Tomber de plus de `DROP` étale à tous les coups. */
-const STEP = 0.12;
+const STEP = 0.06;
 const DROP = 0.2;
+/** Dans le haut d'une pente, qui ne monte pas franchement bascule : chutes par seconde. */
+const TOPPLE = 2;
+const ROLL = 1;
+const STEEP = { from: 0.15, to: RAMP.height - 0.03, climb: 0.2 };
 const SWAY_RATE = 1.6 * 2 * Math.PI;
 
 export class Pawn implements Body {
@@ -84,10 +90,22 @@ export class Pawn implements Body {
       this.push(p.x - nearX, p.z - nearZ, RADIUS);
     }
     let ground = 0;
-    for (const tool of tools) if (tool.distance(p.x, p.z) === 0) ground = Math.max(ground, tool.heightAt(p.x, p.z));
+    for (const tool of tools) {
+      if (tool.distance(p.x, p.z) > 0) continue;
+      ground = Math.max(ground, tool.heightAt(p.x, p.z));
+      if (tool.kind !== 'ramp' || ground > STEEP.to) continue;
+      const up = (tool.turn * Math.PI) / 2;
+      if (this.fallen) {
+        // Un corps à terre roule jusqu'en bas de la pente.
+        p.x -= ROLL * dt * Math.sin(up);
+        p.z -= ROLL * dt * Math.cos(up);
+      } else if (ground > STEEP.from && speed * Math.cos(this.heading - up) < STEEP.climb && this.rng.next() < TOPPLE * dt) {
+        this.down = DOWN;
+      }
+    }
     if (ground < this.ground - DROP) this.down = DOWN;
     this.ground = Math.min(ground, this.ground + STEP);
-    p.y = EYE + this.ground;
+    p.y = (this.fallen ? LYING : EYE) + this.ground;
   }
 
   /** Bute-t-il sur cet outil, ou peut-il monter dessus ? Rend de combien il s'y enfonce. */
