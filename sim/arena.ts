@@ -87,14 +87,14 @@ export function createLayout(rng: Rng, team: number): Layout {
     return outside(spot.x, spot.z) ? spot : { x: anywhere(), z: rng.range(-ARENA_HALF, inner) };
   };
   if (rng.next() < 0.5) drop('crate', rng.next() < 0.5 ? 0 : 1, open);
-  // La rampe est tantôt tournée vers la cabane, tantôt n'importe où.
+  // La rampe est tournée vers la cabane : d'ailleurs, on ne verrait presque rien par-dessus ses murs.
   const alongX = rng.next() < 0.5;
   const facing = () => {
     const back = inner - WALL_HALF - RAMP_LENGTH / 2 - rng.range(0.05, 0.8);
     const across = rng.range(inner, ARENA_HALF);
     return alongX ? { x: back, z: across } : { x: across, z: back };
   };
-  const placed = rng.next() < 0.5 && drop('ramp', alongX ? 1 : 0, facing);
+  const placed = drop('ramp', alongX ? 1 : 0, facing);
   if (!placed) drop('ramp', Math.floor(rng.next() * 4) as Turn, open);
 
   const stand = (home: boolean): Place => {
@@ -109,7 +109,25 @@ export function createLayout(rng: Rng, team: number): Layout {
     return { ...spot, yaw: rng.range(-Math.PI, Math.PI) };
   };
   const hiders = Array.from({ length: team }, () => stand(true));
-  const seekers = Array.from({ length: team }, () => stand(false));
+  // Les chercheurs partent souvent du pied de la rampe.
+  const ramp = tools.find((t) => t.kind === 'ramp');
+  const atFoot = (): Place | null => {
+    if (!ramp) return null;
+    const up = (ramp.turn * Math.PI) / 2;
+    for (let tries = 0; tries < 40; tries++) {
+      const back = RAMP_LENGTH / 2 + rng.range(0.4, 1.2);
+      const aside = rng.range(-0.5, 0.5);
+      const x = ramp.x - back * Math.sin(up) + aside * Math.cos(up);
+      const z = ramp.z - back * Math.cos(up) - aside * Math.sin(up);
+      const box = { x, z, halfX: BODY, halfZ: BODY, height: 1 };
+      if (Math.max(Math.abs(x), Math.abs(z)) > ARENA_HALF - BODY || !outside(x, z)) continue;
+      if (taken.some((w) => touching(w, box, 0.02))) continue;
+      taken.push(box);
+      return { x, z, yaw: rng.range(-Math.PI, Math.PI) };
+    }
+    return null;
+  };
+  const seekers = Array.from({ length: team }, () => (rng.next() < 0.5 ? atFoot() : null) ?? stand(false));
 
   const flipX = rng.next() < 0.5 ? -1 : 1;
   const flipZ = rng.next() < 0.5 ? -1 : 1;
