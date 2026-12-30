@@ -1,5 +1,5 @@
 import type { V3 } from '../sim/math.ts';
-import { toolInReach, type Tool } from '../sim/tools.ts';
+import { REACH, toolInReach, type Tool, type ToolKind } from '../sim/tools.ts';
 import { canSee, RANGE, type Space, type Viewer } from '../sim/vision.ts';
 import { CHASE, PREPARATION, TOP_SPEED, type Role } from '../sim/hide-and-seek.ts';
 import { Network } from './network.ts';
@@ -27,12 +27,16 @@ export const SENSES = [
   ['Rampes', RAYS.length],
   ['Adversaire', 6],
   ['Allié', 4],
+  ['Caisse proche', 4],
+  ['Rampe proche', 4],
   ['Outil', 6],
   ['Corps', 4],
   ['Temps', 2],
 ] as const;
 const starts = SENSES.map((_, i) => SENSES.slice(0, i).reduce((sum, [, n]) => sum + n, 0));
-const [WALL, CRATE, RAMP, FOE, FRIEND, TOOL, SELF, TIME] = starts as [number, number, number, number, number, number, number, number];
+const [WALL, CRATE, RAMP, FOE, FRIEND, NEAR_CRATE, NEAR_RAMP, TOOL, SELF, TIME] = starts as [
+  number, number, number, number, number, number, number, number, number, number,
+];
 const SENSED = TIME + 2;
 /** Quatre neurones de mémoire vive, quatre qui oublient lentement. */
 const KEEP = [0, 0, 0, 0, 0.8, 0.8, 0.8, 0.8];
@@ -169,6 +173,12 @@ export class Strategist {
       x[FRIEND] = 1;
       x[FRIEND + 3] = 1 - toward(FRIEND + 1, friend.eye.x, friend.eye.z) / RANGE;
     }
+    for (const [at, kind] of [[NEAR_CRATE, 'crate'], [NEAR_RAMP, 'ramp']] as const) {
+      const near = this.nearestTool(self, heading, tools, kind, space);
+      if (!near) continue;
+      x[at] = 1;
+      x[at + 3] = 1 - toward(at + 1, near.x, near.z) / RANGE;
+    }
     const tool = toolInReach(tools, eye.x, eye.z);
     if (tool) {
       x[TOOL] = 1;
@@ -184,6 +194,29 @@ export class Strategist {
     x[SELF + 3] = self.fallen ? 1 : 0;
     x[TIME] = time < PREPARATION ? 1 : 0;
     x[TIME + 1] = time < PREPARATION ? 1 - time / PREPARATION : 1 - (time - PREPARATION) / CHASE;
+  }
+
+  /** L'outil de cette sorte le plus proche, parmi ceux qu'il voit ou qu'il touche presque. */
+  private nearestTool({ eye, field }: Body, heading: number, tools: readonly Tool[], kind: ToolKind, space: Space): Tool | null {
+    let best: Tool | null = null;
+    let nearest = RANGE;
+    for (const tool of tools) {
+      if (tool.kind !== kind) continue;
+      const dx = tool.x - eye.x;
+      const dz = tool.z - eye.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance >= nearest) continue;
+      if (tool.distance(eye.x, eye.z) >= REACH) {
+        const aside = Math.atan2(dx, dz) - heading;
+        if (Math.abs(Math.atan2(Math.sin(aside), Math.cos(aside))) > field / 2) continue;
+        this.ray.x = dx / distance;
+        this.ray.z = dz / distance;
+        if (space.look(this.from, this.ray, distance).kind !== kind) continue;
+      }
+      nearest = distance;
+      best = tool;
+    }
+    return best;
   }
 }
 
@@ -206,4 +239,4 @@ RAYS.forEach(({ angle }, i) => {
   const found = RAYS.findIndex((r) => Math.abs(r.angle + angle) < 1e-9);
   for (const start of [WALL, CRATE, RAMP]) MIRROR[start + i] = start + (found < 0 ? i : found);
 });
-for (const i of [FOE + 1, FOE + 4, FRIEND + 1, TOOL + 1, SELF]) SIGN[i] = -1;
+for (const i of [FOE + 1, FOE + 4, FRIEND + 1, NEAR_CRATE + 1, NEAR_RAMP + 1, TOOL + 1, SELF]) SIGN[i] = -1;

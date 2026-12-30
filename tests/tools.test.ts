@@ -7,7 +7,7 @@ import { buildWalls, DOOR, WALL_HEIGHT, type Box } from '../sim/arena.ts';
 import { initPhysics } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { createWorld, STEPS_PER_DECISION } from '../sim/simulation.ts';
-import { createTool, RAMP, RAMP_LENGTH, Tool, toolInReach, turnKey, type ToolSpec } from '../sim/tools.ts';
+import { createTool, RAMP, RAMP_LENGTH, Tool, toolInReach, LOCK_TIME, type ToolSpec } from '../sim/tools.ts';
 import { BoxSpace, canSee, FIELD } from '../sim/vision.ts';
 
 let legs: LegWeights;
@@ -19,15 +19,37 @@ beforeAll(async () => {
 
 describe('verrous', () => {
   const crate = () => new Tool({ kind: 'crate', x: 0, z: 0, turn: 0 });
+  /** Tient le verrou pendant `seconds`, tandis que l'outil glisse de `slide` par tour. */
+  const hold = (tool: Tool, team: 'hider' | 'seeker', seconds: number, slide = 0) => {
+    for (let t = 0; t < seconds; t += 0.1) {
+      tool.x += slide;
+      tool.watch();
+      tool.turnKey(team, 1, 0.1);
+    }
+  };
   it("seule l'équipe qui a verrouillé peut libérer", () => {
     const tool = crate();
-    turnKey(tool, 'hider', 1);
+    hold(tool, 'hider', LOCK_TIME + 0.5);
     expect(tool.owner).toBe('hider');
-    turnKey(tool, 'seeker', -1);
-    turnKey(tool, 'seeker', 1);
+    tool.turnKey('seeker', -1, 0.1);
+    hold(tool, 'seeker', LOCK_TIME + 0.5);
     expect(tool.owner).toBe('hider');
-    turnKey(tool, 'hider', -1);
+    tool.turnKey('hider', -1, 0.1);
     expect(tool.owner).toBeNull();
+  });
+  it('un verrou se ferme en une seconde de geste continu, sur un outil immobile', () => {
+    const tool = crate();
+    hold(tool, 'hider', LOCK_TIME - 0.3);
+    expect(tool.owner).toBeNull();
+    // Lâcher fait tout recommencer.
+    for (let i = 0; i < 2; i++) tool.watch();
+    hold(tool, 'hider', LOCK_TIME - 0.3);
+    expect(tool.owner).toBeNull();
+    const pushed = crate();
+    hold(pushed, 'hider', 3, 0.08);
+    expect(pushed.owner).toBeNull();
+    hold(pushed, 'hider', LOCK_TIME + 0.5);
+    expect(pushed.owner).toBe('hider');
   });
   it('on ne manie que ce qui est à portée, au plus près', () => {
     const near = crate();

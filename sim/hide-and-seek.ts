@@ -1,10 +1,10 @@
 import { ARENA_HALF } from './arena.ts';
 import type { V3 } from './math.ts';
-import { canSee, FIELD, type Space, type Viewer } from './vision.ts';
+import { canSee, type Space, type Viewer } from './vision.ts';
 
 /** Les chercheurs comptent, immobiles et aveugles, pendant que les cacheurs se préparent. Puis ils cherchent. */
 export const PREPARATION = 12;
-export const CHASE = 24;
+export const CHASE = 36;
 export const MATCH = PREPARATION + CHASE;
 
 export type Role = 'hider' | 'seeker';
@@ -16,7 +16,7 @@ export const TOP_SPEED = 0.9;
  * Le chercheur voit plus ou moins large : c'est le réglage qui équilibre le jeu. Il est cherché
  * pendant l'entraînement, puis reste le même pour toutes les parties.
  */
-export const SEEKER_FIELD = { min: Math.PI / 3, start: FIELD, max: Math.PI } as const;
+export const SEEKER_FIELD = { min: Math.PI / 3, start: Math.PI, max: Math.PI } as const;
 
 /** Ce que les règles savent d'un joueur, quel que soit son corps. */
 export interface Player extends Viewer {

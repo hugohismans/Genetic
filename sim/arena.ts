@@ -77,8 +77,8 @@ export function createLayout(rng: Rng, team: number): Layout {
     }
     return false;
   };
-  // Une caisse par porte, dans la cabane, plus ou moins loin de l'ouverture.
-  const behind = () => inner + WALL_HALF + CRATE.thick + rng.range(0.03, 1.8);
+  // Une caisse par porte, dans la cabane, assez loin de l'ouverture pour laisser passer : c'est à eux de la fermer.
+  const behind = () => inner + WALL_HALF + CRATE.thick + rng.range(0.5, 1.4);
   const beside = (door: number) => door + rng.range(-0.3, 0.3);
   if (doorZ !== null) drop('crate', 1, () => ({ x: behind(), z: beside(doorZ) }));
   if (doorX !== null) drop('crate', 0, () => ({ x: beside(doorX), z: behind() }));
@@ -108,7 +108,7 @@ export function createLayout(rng: Rng, team: number): Layout {
     }
     return { ...spot, yaw: rng.range(-Math.PI, Math.PI) };
   };
-  const hiders = Array.from({ length: team }, () => stand(rng.next() < 0.85));
+  const hiders = Array.from({ length: team }, () => stand(true));
   const seekers = Array.from({ length: team }, () => stand(false));
 
   const flipX = rng.next() < 0.5 ? -1 : 1;

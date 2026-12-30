@@ -12,6 +12,10 @@ export const RAMP_LENGTH = RAMP.height / Math.tan(RAMP.slope) + RAMP.top;
 
 /** On manie un outil dont le bord est à moins de cette distance de son torse. */
 export const REACH = 0.6;
+/** Secondes à tenir le verrou, sur un outil immobile, avant qu'il se ferme. On peut donc pousser d'abord. */
+export const LOCK_TIME = 1;
+/** En deçà, entre deux tours de jeu, l'outil est tenu pour immobile. */
+const STILL = 0.02;
 
 const MASS = 5;
 const SKID = 0.012;
@@ -39,6 +43,12 @@ export class Tool implements ToolSpec {
   z: number;
   /** L'équipe qui l'a verrouillée : elle seule peut la libérer. */
   owner: Role | null = null;
+  private steady = false;
+  private wasX = Infinity;
+  private wasZ = Infinity;
+  private holder: Role | null = null;
+  private gripped = false;
+  private grip = 0;
 
   constructor({ kind, x, z, turn }: ToolSpec) {
     this.kind = kind;
@@ -49,6 +59,31 @@ export class Tool implements ToolSpec {
     const along = kind === 'crate' ? CRATE.thick : RAMP_LENGTH / 2;
     this.halfX = turn % 2 ? along : across;
     this.halfZ = turn % 2 ? across : along;
+  }
+
+  /** À appeler au début de chaque tour de jeu : a-t-il bougé, et le tient-on toujours ? */
+  watch(): void {
+    this.steady = Math.hypot(this.x - this.wasX, this.z - this.wasZ) < STILL;
+    this.wasX = this.x;
+    this.wasZ = this.z;
+    if (!this.gripped) this.grip = 0;
+    this.gripped = false;
+  }
+
+  /**
+   * Le geste d'un joueur sur le verrou pendant `dt` secondes : `wish` positif pour fermer, ce qui
+   * prend du temps, négatif pour libérer. Personne ne défait le verrou de l'autre équipe.
+   */
+  turnKey(team: Role, wish: number, dt: number): void {
+    if (wish < 0) {
+      if (this.owner === team) this.owner = null;
+      return;
+    }
+    if (this.owner !== null) return;
+    this.grip = this.steady && this.holder === team ? this.grip + dt : 0;
+    this.holder = team;
+    this.gripped = true;
+    if (this.grip > LOCK_TIME - dt / 2) this.owner = team;
   }
 
   /** Hauteur du dessus à cet endroit, supposé dans l'emprise au sol. */
@@ -76,12 +111,6 @@ export function toolInReach(tools: readonly Tool[], x: number, z: number): Tool 
     best = tool;
   }
   return best;
-}
-
-/** Verrouille (`wish` positif) ou libère (négatif). Personne ne défait le verrou de l'autre équipe. */
-export function turnKey(tool: Tool, team: Role, wish: number): void {
-  if (wish > 0 && tool.owner === null) tool.owner = team;
-  else if (wish < 0 && tool.owner === team) tool.owner = null;
 }
 
 /** L'outil dans le monde physique, posé sur deux patins qui glissent bien. */

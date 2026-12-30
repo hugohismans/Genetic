@@ -5,7 +5,7 @@ import type { RigidBody, World } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { Scene } from '../sim/scene.ts';
 import { createWorld, DT, STEP_HZ, STEPS_PER_DECISION } from '../sim/simulation.ts';
-import { createTool, Tool, toolInReach, turnKey } from '../sim/tools.ts';
+import { createTool, Tool, toolInReach } from '../sim/tools.ts';
 import { BoxSpace, PhysicsSpace, type Space } from '../sim/vision.ts';
 import { Creature, type LegWeights } from './creature.ts';
 import { Pawn } from './sketch.ts';
@@ -63,6 +63,7 @@ export class Table<B extends Body & { command: Command }> {
 
   turn(): void {
     const { referee, players, tools, space, teams } = this;
+    for (const tool of tools) tool.watch();
     referee.update(teams.hider, teams.seeker, 1 / STRATEGY_HZ);
     const { time, preparing } = referee;
     for (const { role, body, mind } of players) {
@@ -73,8 +74,7 @@ export class Table<B extends Body & { command: Command }> {
       const foes = teams[role === 'hider' ? 'seeker' : 'hider'];
       const friends = teams[role].filter((b) => b !== body);
       const key = mind.decide(body.command, body, { foes, friends, tools, space, time });
-      const tool = key === 0 ? null : toolInReach(tools, body.eye.x, body.eye.z);
-      if (tool) turnKey(tool, role, key);
+      if (key !== 0) toolInReach(tools, body.eye.x, body.eye.z)?.turnKey(role, key, 1 / STRATEGY_HZ);
     }
   }
 }

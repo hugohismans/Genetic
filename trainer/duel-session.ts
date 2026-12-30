@@ -11,6 +11,9 @@ export const ROLES = ['hider', 'seeker'] as const satisfies readonly Role[];
 const other = (role: Role): Role => (role === 'hider' ? 'seeker' : 'hider');
 /** Au brouillon, les parties ne coûtent presque rien : on en joue plus, pour des notes plus sûres. */
 const SKETCH_MATCHES = 2;
+/** Des essais audacieux : le geste de la barricade se découvre bien plus vite. */
+const SIGMA = 0.1;
+const RATE = 0.03;
 const CHECK_EVERY = 25;
 const CHECK_MATCHES = 48;
 /** Correction du regard du chercheur, en radians par génération, si un camp gagnait tout. */
@@ -72,6 +75,8 @@ export class DuelSession {
       return EvolutionStrategy.create((rng) => Network.randomWeights(STRATEGY_SIZES, rng), {
         population,
         seed: seed * 2 + (role === 'hider' ? 0 : 1),
+        sigma: SIGMA,
+        rate: RATE,
       });
     });
     this.pantheon = both((role) => this.stores[role].champions().filter((c) => c.generation < this.generation));
