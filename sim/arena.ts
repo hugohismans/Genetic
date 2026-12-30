@@ -1,6 +1,6 @@
 import { physics, type World } from './rapier.ts';
 import type { Rng } from './rng.ts';
-import { Tool, type ToolKind, type ToolSpec, type Turn } from './tools.ts';
+import { CRATE, RAMP_LENGTH, Tool, type ToolKind, type ToolSpec, type Turn } from './tools.ts';
 
 /** L'arène est un carré fermé. Dans un de ses coins, une cabane avec une ou deux portes. */
 export const ARENA_HALF = 4;
@@ -38,13 +38,15 @@ export interface Layout {
 export function createLayout(rng: Rng, team: number): Layout {
   // La cabane se dessine dans le coin positif, puis on la retourne vers un coin au hasard.
   const inner = ARENA_HALF - rng.range(2.8, 3.6);
-  const doors = rng.next() < 0.6 ? 1 : 2;
+  const doorAt = () => rng.range(inner + 0.4 + DOOR / 2, ARENA_HALF - 0.4 - DOOR / 2);
+  const both = rng.next() < 0.3;
   const first = rng.next() < 0.5;
+  // Une porte dans le mur qui longe Z, dans celui qui longe X, ou dans les deux.
+  const doorZ = both || first ? doorAt() : null;
+  const doorX = both || !first ? doorAt() : null;
   const cabin = [
-    ...side(inner, doors === 2 || first ? rng : null).map((w) => ({ ...w, x: inner, halfX: WALL_HALF })),
-    ...side(inner, doors === 2 || !first ? rng : null).map(({ z, halfZ, height }) => ({
-      x: z, halfX: halfZ, z: inner, halfZ: WALL_HALF, height,
-    })),
+    ...side(inner, doorZ).map(([at, half]) => ({ x: inner, z: at, halfX: WALL_HALF, halfZ: half, height: WALL_HEIGHT })),
+    ...side(inner, doorX).map(([at, half]) => ({ x: at, z: inner, halfX: half, halfZ: WALL_HALF, height: WALL_HEIGHT })),
   ];
   const walls = [...border(), ...cabin];
   const inCabin = () => rng.range(inner, ARENA_HALF);
@@ -62,20 +64,38 @@ export function createLayout(rng: Rng, team: number): Layout {
 
   const taken: Box[] = [...walls];
   const tools: ToolSpec[] = [];
-  const drop = (kind: ToolKind, inside: boolean) => {
+  /** Essaie des endroits tirés au sort jusqu'à en trouver un de libre. */
+  const drop = (kind: ToolKind, turn: Turn, spot: () => { x: number; z: number }) => {
     for (let tries = 0; tries < 80; tries++) {
-      const [x, z] = inside ? [inCabin(), inCabin()] : [anywhere(), anywhere()];
-      const tool = new Tool({ kind, x, z, turn: Math.floor(rng.next() * 4) as Turn });
-      const box = { x, z, halfX: tool.halfX, halfZ: tool.halfZ, height: 1 };
-      if ((!inside && !outside(x, z)) || taken.some((w) => touching(w, box, 0.06))) continue;
+      const tool = new Tool({ kind, ...spot(), turn });
+      const { x, z, halfX, halfZ } = tool;
+      const box = { x, z, halfX, halfZ, height: 1 };
+      if (taken.some((w) => touching(w, box, 0.02))) continue;
       taken.push(box);
-      tools.push({ kind, x, z, turn: tool.turn });
-      return;
+      tools.push({ kind, x, z, turn });
+      return true;
     }
+    return false;
   };
-  for (let i = 0; i < doors; i++) drop('crate', true);
-  if (rng.next() < 0.5) drop('crate', false);
-  drop('ramp', false);
+  // Une caisse par porte, dans la cabane, plus ou moins loin de l'ouverture.
+  const behind = () => inner + WALL_HALF + CRATE.half + rng.range(0.03, 1.5);
+  const beside = (door: number) => door + rng.range(-0.3, 0.3);
+  if (doorZ !== null) drop('crate', 0, () => ({ x: behind(), z: beside(doorZ) }));
+  if (doorX !== null) drop('crate', 0, () => ({ x: beside(doorX), z: behind() }));
+  const open = () => {
+    const spot = { x: anywhere(), z: anywhere() };
+    return outside(spot.x, spot.z) ? spot : { x: anywhere(), z: rng.range(-ARENA_HALF, inner) };
+  };
+  if (rng.next() < 0.5) drop('crate', 0, open);
+  // La rampe est tantôt tournée vers la cabane, tantôt n'importe où.
+  const alongX = rng.next() < 0.5;
+  const facing = () => {
+    const back = inner - WALL_HALF - RAMP_LENGTH / 2 - rng.range(0.05, 0.8);
+    const across = rng.range(inner, ARENA_HALF);
+    return alongX ? { x: back, z: across } : { x: across, z: back };
+  };
+  const placed = rng.next() < 0.5 && drop('ramp', alongX ? 1 : 0, facing);
+  if (!placed) drop('ramp', Math.floor(rng.next() * 4) as Turn, open);
 
   const stand = (home: boolean): Place => {
     let spot = { x: 0, z: 0 };
@@ -88,7 +108,7 @@ export function createLayout(rng: Rng, team: number): Layout {
     }
     return { ...spot, yaw: rng.range(-Math.PI, Math.PI) };
   };
-  const hiders = Array.from({ length: team }, () => stand(rng.next() < 0.6));
+  const hiders = Array.from({ length: team }, () => stand(rng.next() < 0.75));
   const seekers = Array.from({ length: team }, () => stand(false));
 
   const flipX = rng.next() < 0.5 ? -1 : 1;
@@ -114,15 +134,12 @@ export function buildWalls(world: World, walls: readonly Box[]): void {
   }
 }
 
-/** Un côté de la cabane, le long de Z : plein, ou percé d'une porte. */
-function side(inner: number, door: Rng | null): Box[] {
-  const span = (from: number, to: number): Box => ({
-    x: 0, z: (from + to) / 2, halfX: 0, halfZ: (to - from) / 2, height: WALL_HEIGHT,
-  });
+/** Un côté de la cabane : le milieu et la demi-longueur de chaque pan de mur, de part et d'autre de la porte. */
+function side(inner: number, door: number | null): [number, number][] {
+  const span = (from: number, to: number): [number, number] => [(from + to) / 2, (to - from) / 2];
   const start = inner - WALL_HALF;
-  if (!door) return [span(start, ARENA_HALF)];
-  const at = door.range(inner + 0.4 + DOOR / 2, ARENA_HALF - 0.4 - DOOR / 2);
-  return [span(start, at - DOOR / 2), span(at + DOOR / 2, ARENA_HALF)];
+  if (door === null) return [span(start, ARENA_HALF)];
+  return [span(start, door - DOOR / 2), span(door + DOOR / 2, ARENA_HALF)];
 }
 
 function border(): Box[] {
