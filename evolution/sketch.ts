@@ -31,6 +31,11 @@ const STEP = 0.06;
 const DROP = 0.2;
 /** Dans le haut d'une pente, qui ne monte pas franchement bascule : chutes par seconde. */
 const TOPPLE = 2;
+/** Et qui tourne vite, en radians par seconde, y trébuche parfois. */
+const TWIST = { spin: 0.7, falls: 0.5 };
+/** On monte lentement, en m/s, quelle que soit l'allure voulue ; et plus lentement encore en tournant. */
+const UPHILL = 0.38;
+const DRAG = 0.65;
 const ROLL = 1;
 const STEEP = { from: 0.15, to: RAMP.height - 0.03, climb: 0.2 };
 const SWAY_RATE = 1.6 * 2 * Math.PI;
@@ -43,6 +48,7 @@ export class Pawn implements Body {
   readonly visible: readonly V3[];
   readonly field: number;
   ground = 0;
+  private limit = Infinity;
   private readonly rng: Rng;
   private heading: number;
   private spin = 0;
@@ -76,8 +82,9 @@ export class Pawn implements Body {
     this.heading += this.spin * dt;
     if (speed > 0) this.sway += SWAY_RATE * dt;
     const keep = Math.exp(-dt / RESPONSE);
-    this.velocity.x = keep * this.velocity.x + (1 - keep) * speed * Math.sin(this.heading);
-    this.velocity.z = keep * this.velocity.z + (1 - keep) * speed * Math.cos(this.heading);
+    const pace = Math.min(speed, this.limit);
+    this.velocity.x = keep * this.velocity.x + (1 - keep) * pace * Math.sin(this.heading);
+    this.velocity.z = keep * this.velocity.z + (1 - keep) * pace * Math.cos(this.heading);
     this.look();
     const p = this.eye;
     p.x += this.velocity.x * dt;
@@ -90,6 +97,7 @@ export class Pawn implements Body {
       this.push(p.x - nearX, p.z - nearZ, RADIUS);
     }
     let ground = 0;
+    this.limit = Infinity;
     for (const tool of tools) {
       if (tool.distance(p.x, p.z) > 0) continue;
       ground = Math.max(ground, tool.heightAt(p.x, p.z));
@@ -99,9 +107,13 @@ export class Pawn implements Body {
         // Un corps à terre roule jusqu'en bas de la pente.
         p.x -= ROLL * dt * Math.sin(up);
         p.z -= ROLL * dt * Math.cos(up);
-      } else if (ground > STEEP.from && speed * Math.cos(this.heading - up) < STEEP.climb && this.rng.next() < TOPPLE * dt) {
-        this.down = DOWN;
+        continue;
       }
+      const climb = Math.cos(this.heading - up);
+      if (climb > 0.5) this.limit = UPHILL * Math.max(0.3, 1 - DRAG * Math.abs(this.spin));
+      if (ground < STEEP.from) continue;
+      const risk = speed * climb < STEEP.climb ? TOPPLE : Math.abs(this.spin) > TWIST.spin ? TWIST.falls : 0;
+      if (risk > 0 && this.rng.next() < risk * dt) this.down = DOWN;
     }
     if (ground < this.ground - DROP) this.down = DOWN;
     this.ground = Math.min(ground, this.ground + STEP);

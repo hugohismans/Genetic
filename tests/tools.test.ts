@@ -126,6 +126,11 @@ describe.each([['vraie physique', true], ['pion', false]] as const)('%s', (_, re
     expect(walkInto(real, ramp, [], true, 6).top).toBeGreaterThan(0.8 * RAMP.height);
     expect(walkInto(real, { ...ramp, turn: 2 }, [], true, 6).top).toBeLessThan(0.3 * RAMP.height);
   });
+  it('on monte une pente deux fois moins vite qu\'à plat', () => {
+    const ramp: ToolSpec = { kind: 'ramp', x: 0, z: 0.5 + RAMP_LENGTH / 2, turn: 0 };
+    expect(walkInto(real, ramp, [], true, 3).top).toBeLessThan(0.7 * RAMP.height);
+    expect(walkInto(real, ramp, [], true, 7).top).toBeGreaterThan(0.9 * RAMP.height);
+  });
   it("on tient debout sur le plateau, mais s'arrêter dans la pente fait basculer", () => {
     const ramp: ToolSpec = { kind: 'ramp', x: 0, z: 0.5 + RAMP_LENGTH / 2, turn: 0 };
     expect(walkInto(real, ramp, [], true, 12, 0.43).falls).toBe(0);
