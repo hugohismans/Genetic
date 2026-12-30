@@ -19,13 +19,15 @@ export interface DuelTask {
   fixtures: Fixture[];
   /** Vraie physique, ou pions. */
   real: boolean;
-  odds: Odds;
+  /** Règles d'équilibre, par taille d'équipe. */
+  odds: Odds[];
 }
 
 export interface DuelResult {
-  /** Part du temps gagnée, puis part des parties gagnées. */
+  /** Part du temps gagnée. */
   score: number;
-  won: number;
+  /** Parties gagnées et jouées, par taille d'équipe. */
+  record: { won: number; played: number }[];
 }
 
 const legs = workerData as LegWeights;
@@ -34,15 +36,17 @@ parentPort!.on('message', ({ id, task }: { id: number; task: DuelTask }) => {
   const { role, genomes, fixtures, real, odds } = task;
   const result = genomes.map((mine) => {
     let sum = 0;
-    let wins = 0;
+    const record = odds.map(() => ({ won: 0, played: 0 }));
     for (const { seed, team, opponent } of fixtures) {
       const brains = role === 'hider' ? { hider: mine, seeker: opponent } : { hider: opponent, seeker: mine };
-      const rules = { seed, team, ...odds };
+      const rules = { seed, team, ...odds[team - 1]! };
       const hidden = real ? playMatch(rules, brains, legs) : playSketch(rules, brains);
-      if (hiderWins(hidden) === (role === 'hider')) wins++;
+      const line = record[team - 1]!;
+      line.played++;
+      if (hiderWins(hidden) === (role === 'hider')) line.won++;
       sum += role === 'hider' ? hidden : 1 - hidden;
     }
-    return { score: sum / fixtures.length, won: wins / fixtures.length };
+    return { score: sum / fixtures.length, record };
   });
   parentPort!.postMessage({ id, result } satisfies Reply<DuelResult[]>);
 });

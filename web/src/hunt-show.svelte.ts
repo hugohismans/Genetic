@@ -112,7 +112,7 @@ export class HuntShow implements Show {
   private start(): void {
     const { hider, seeker } = this.duel.epochs[this.index]!;
     const brains = { hider: decodeWeights(hider.weights), seeker: decodeWeights(seeker.weights) };
-    this.match = new Match({ seed: this.seed, team: this.duo ? 2 : 1, ...this.duel.odds }, brains, this.legs);
+    this.match = new Match({ seed: this.seed, team: this.duo ? 2 : 1, ...(this.duel.odds[this.duo ? 1 : 0] ?? this.duel.odds[0]!) }, brains, this.legs);
     this.endedAt = 0;
     this.stage.showArena(this.match);
   }

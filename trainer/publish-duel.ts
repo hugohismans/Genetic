@@ -21,7 +21,7 @@ export function spread<T>(items: readonly T[], count: number): T[] {
  * Copie les champions vers le site. Tous passent le même examen, en vraie physique : les mêmes
  * arènes, contre un panel d'adversaires de toutes les époques. Les courbes sont donc comparables.
  */
-export async function publishDuel(stores: Record<Role, RunStore>, odds: Odds, pool: DuelPool): Promise<PublishedDuel> {
+export async function publishDuel(stores: Record<Role, RunStore>, odds: Odds[], pool: DuelPool): Promise<PublishedDuel> {
   const all = { hider: stores.hider.champions(), seeker: stores.seeker.champions() };
   const common = all.hider.flatMap((h) => {
     const s = all.seeker.find((c) => c.generation === h.generation);

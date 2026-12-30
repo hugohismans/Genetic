@@ -58,9 +58,14 @@ while (session.generation < target && !stopping) {
   const pace = (now - mark) / 1000 / (session.generation - since);
   mark = now;
   since = session.generation;
+  const { odds, versus } = hider;
+  const games = versus.won.map((won, i) => {
+    const { seekerField, spareDoor } = odds![i]!;
+    return `${i + 1} contre ${i + 1} : cacheur gagne ${percent(won)} (regard ${Math.round((seekerField * 180) / Math.PI)}°, porte ${percent(spareDoor)})`;
+  });
   console.log(
-    `gén. ${String(generation).padStart(4)}  ${hider.label!.padEnd(15)}le cacheur gagne ${percent(hider.versus.won)}   ` +
-      `contre les anciens : cacheur ${percent(hider.versus.old)}, chercheur ${percent(seeker.versus.old)}   regard ${Math.round((hider.odds!.seekerField * 180) / Math.PI)}°, porte en trop ${percent(hider.odds!.spareDoor)}   ${pace.toFixed(1)} s/gén.`,
+    `gén. ${String(generation).padStart(4)}  ${hider.label!.padEnd(15)}${games.join('   ')}   ` +
+      `contre les anciens : cacheur ${percent(versus.old)}, chercheur ${percent(seeker.versus.old)}   ${pace.toFixed(1)} s/gén.`,
   );
 }
 session.save(true);

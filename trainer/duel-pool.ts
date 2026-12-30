@@ -14,6 +14,14 @@ export function frozenLegs(): LegWeights {
   return { walk: decodeWeights(file.walk.weights), rise: decodeWeights(file.rise.weights) };
 }
 
+/** Le total des parties gagnées et jouées, par taille d'équipe. */
+export function tally(results: readonly DuelResult[]): DuelResult['record'] {
+  return results[0]!.record.map((_, i) => ({
+    won: results.reduce((sum, r) => sum + r.record[i]!.won, 0),
+    played: results.reduce((sum, r) => sum + r.record[i]!.played, 0),
+  }));
+}
+
 export class DuelPool {
   private readonly pool: Pool<DuelTask, DuelResult[]>;
 
@@ -35,8 +43,7 @@ export class DuelPool {
   async examine(role: Role, genome: Float32Array, fixtures: Fixture[], rules: Rules): Promise<DuelResult> {
     const tasks = fixtures.map((f): DuelTask => ({ role, genomes: [genome], fixtures: [f], ...rules }));
     const results = (await this.pool.run(tasks)).flat();
-    const mean = (key: keyof DuelResult) => results.reduce((sum, r) => sum + r[key], 0) / results.length;
-    return { score: mean('score'), won: mean('won') };
+    return { score: results.reduce((sum, r) => sum + r.score, 0) / results.length, record: tally(results) };
   }
 
   close(): Promise<void> {

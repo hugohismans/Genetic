@@ -43,16 +43,16 @@ export interface JournalLine {
   /** Notes du champion à l'examen fixe du programme, quand il l'a passé. */
   champion?: { score: number; success: number; fell: number; tracking: number };
   /** Cache-cache : note du champion contre celui d'en face, puis contre les anciens. */
-  versus?: { now: number; old: number; won: number };
-  /** Cache-cache : les règles d'équilibre du moment. */
-  odds?: Odds;
+  versus?: { now: number; old: number; won: number[] };
+  /** Cache-cache : les règles d'équilibre du moment, par taille d'équipe. */
+  odds?: Odds[];
 }
 
 export interface Checkpoint {
   generation: number;
   lesson: number;
-  /** Cache-cache : le handicap à la reprise. */
-  handicap?: number;
+  /** Cache-cache : le handicap de chaque taille d'équipe à la reprise. */
+  handicaps?: number[];
   optimizer: OptimizerState;
 }
 

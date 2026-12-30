@@ -7,8 +7,8 @@ export interface PublishedDuel {
   sizes: number[];
   /** Première génération entraînée en vraie physique. */
   realFrom: number;
-  /** Les règles trouvées par l'entraînement pour équilibrer le jeu. */
-  odds: Odds;
+  /** Les règles trouvées par l'entraînement pour équilibrer le jeu, à un contre un puis à deux contre deux. */
+  odds: Odds[];
   /** Joueurs par équipe, au plus. */
   team: number;
   epochs: DuelEpoch[];
