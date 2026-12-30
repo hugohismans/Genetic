@@ -5,8 +5,8 @@ import type { Role } from '../sim/hide-and-seek.ts';
 import type { DuelResult, DuelTask, Fixture } from './duel-worker.ts';
 import { Pool } from './pool.ts';
 
-/** Comment on joue : vraie physique ou pions, et largeur du regard du chercheur. */
-export type Rules = Pick<DuelTask, 'real' | 'seekerField'>;
+/** Comment on joue : vraie physique ou pions, et règles d'équilibre. */
+export type Rules = Pick<DuelTask, 'real' | 'odds'>;
 
 /** Les jambes figées à la fin de l'étape 3, communes aux deux espèces. */
 export function frozenLegs(): LegWeights {

@@ -60,10 +60,10 @@ while (session.generation < target && !stopping) {
   since = session.generation;
   console.log(
     `gén. ${String(generation).padStart(4)}  ${hider.label!.padEnd(15)}le cacheur gagne ${percent(hider.versus.won)}   ` +
-      `contre les anciens : cacheur ${percent(hider.versus.old)}, chercheur ${percent(seeker.versus.old)}   regard ${Math.round((hider.field! * 180) / Math.PI)}°   ${pace.toFixed(1)} s/gén.`,
+      `contre les anciens : cacheur ${percent(hider.versus.old)}, chercheur ${percent(seeker.versus.old)}   regard ${Math.round((hider.odds!.seekerField * 180) / Math.PI)}°, porte en trop ${percent(hider.odds!.spareDoor)}   ${pace.toFixed(1)} s/gén.`,
   );
 }
 session.save(true);
 console.log(`Sauvegardé à la génération ${session.generation}. Examen des champions pour le site…`);
-await publishDuel(session.stores, session.seekerField, pool);
+await publishDuel(session.stores, session.odds, pool);
 await pool.close();

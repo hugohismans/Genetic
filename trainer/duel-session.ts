@@ -1,7 +1,7 @@
 import { Network } from '../evolution/network.ts';
 import { EvolutionStrategy, restoreOptimizer, type Optimizer } from '../evolution/optimizer.ts';
 import { STRATEGY_SIZES } from '../evolution/strategist.ts';
-import { SEEKER_FIELD, type Role } from '../sim/hide-and-seek.ts';
+import { HANDICAP, oddsAt, type Odds, type Role } from '../sim/hide-and-seek.ts';
 import { Rng } from '../sim/rng.ts';
 import type { DuelPool } from './duel-pool.ts';
 import type { Fixture } from './duel-worker.ts';
@@ -16,8 +16,8 @@ const SIGMA = 0.1;
 const RATE = 0.03;
 const CHECK_EVERY = 25;
 const CHECK_MATCHES = 48;
-/** Correction du regard du chercheur, en radians par génération, si un camp gagnait tout. */
-const BALANCE = (4 * Math.PI) / 180;
+/** Correction du handicap, par génération, si un camp gagnait tout. */
+const BALANCE = 0.06;
 /** Graines réservées au contrôle, jamais vues à l'entraînement. */
 export const CHECK_SEED = 1_500_000_000;
 
@@ -50,8 +50,8 @@ const mean = (xs: ArrayLike<number>) => Array.from(xs).reduce((a, b) => a + b, 0
  */
 export class DuelSession {
   generation: number;
-  /** Largeur du regard du chercheur : elle suit l'équilibre des victoires. */
-  seekerField: number = SEEKER_FIELD.start;
+  /** Il suit l'équilibre des victoires. */
+  private handicap: number = HANDICAP.start;
   readonly stores: Record<Role, RunStore>;
   private readonly optimizers: Record<Role, Optimizer>;
   private readonly pantheon: Record<Role, { generation: number; weights: Float32Array }[]>;
@@ -68,7 +68,7 @@ export class DuelSession {
       if (store.checkpointGenerations().length > 0) {
         store.truncateJournal(this.generation);
         const point = store.loadCheckpoint(this.generation);
-        this.seekerField = point.field ?? this.seekerField;
+        this.handicap = point.handicap ?? this.handicap;
         return restoreOptimizer(point.optimizer);
       }
       const { population, seed } = store.config;
@@ -80,6 +80,10 @@ export class DuelSession {
       });
     });
     this.pantheon = both((role) => this.stores[role].champions().filter((c) => c.generation < this.generation));
+  }
+
+  get odds(): Odds {
+    return oddsAt(this.handicap);
   }
 
   get config(): RunConfig {
@@ -98,7 +102,8 @@ export class DuelSession {
       }
     }
 
-    const rules = { real, seekerField: this.seekerField };
+    const { odds } = this;
+    const rules = { real, odds };
     let balance = 0;
     const line = {} as Record<Role, JournalLine>;
     const populations = { hider: this.optimizers.hider.ask(), seeker: this.optimizers.seeker.ask() };
@@ -110,7 +115,7 @@ export class DuelSession {
       balance += (role === 'hider' ? won : 1 - won) / 2;
       this.optimizers[role].tell(scores);
       const label = real ? 'Vraie physique' : 'Brouillon';
-      line[role] = { generation, lesson: real ? 'real' : 'sketch', label, mean: mean(scores), best: Math.max(...scores), field: this.seekerField };
+      line[role] = { generation, lesson: real ? 'real' : 'sketch', label, mean: mean(scores), best: Math.max(...scores), odds };
     }
     if (generation % CHECK_EVERY === 0) {
       const count = real ? CHECK_MATCHES : 4 * CHECK_MATCHES;
@@ -123,8 +128,7 @@ export class DuelSession {
       }
     }
     for (const role of ROLES) this.stores[role].log(line[role]);
-    const wider = this.seekerField + BALANCE * (balance - 0.5);
-    this.seekerField = Math.max(SEEKER_FIELD.min, Math.min(SEEKER_FIELD.max, wider));
+    this.handicap = Math.max(0, Math.min(HANDICAP.max, this.handicap + BALANCE * (balance - 0.5)));
     this.generation++;
     return { generation, real, ...line };
   }
@@ -133,7 +137,7 @@ export class DuelSession {
     for (const role of ROLES) {
       const optimizer = this.optimizers[role];
       if (final) this.stores[role].saveChampion(this.generation, optimizer.champion());
-      this.stores[role].saveCheckpoint({ generation: this.generation, lesson: 0, field: this.seekerField, optimizer: optimizer.state() });
+      this.stores[role].saveCheckpoint({ generation: this.generation, lesson: 0, handicap: this.handicap, optimizer: optimizer.state() });
     }
   }
 

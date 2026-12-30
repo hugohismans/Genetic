@@ -12,11 +12,27 @@ export type Role = 'hider' | 'seeker';
 /** Allure la plus vive, en m/s. La même pour tous : fuir ne suffit pas, il faut ruser. */
 export const TOP_SPEED = 0.9;
 
+/** Les règles qui changent avec l'équilibre du jeu. Elles sont les mêmes pour toutes les parties du site. */
+export interface Odds {
+  /** Largeur du regard des chercheurs, en radians. */
+  seekerField: number;
+  /** Part des arènes où la cabane a une porte de plus, sans caisse pour la boucher. */
+  spareDoor: number;
+}
+
+/** Du plus facile pour les cacheurs (0) au plus facile pour les chercheurs (`max`). */
+export const HANDICAP = { start: 1, max: 2 } as const;
+
 /**
- * Le chercheur voit plus ou moins large : c'est le réglage qui équilibre le jeu. Il est cherché
- * pendant l'entraînement, puis reste le même pour toutes les parties.
+ * Un seul réglage équilibre le jeu, cherché pendant l'entraînement. Il élargit d'abord le regard des
+ * chercheurs, de 60° à 180°. Si cela ne suffit pas, il ouvre une seconde porte de plus en plus souvent.
  */
-export const SEEKER_FIELD = { min: Math.PI / 3, start: Math.PI, max: Math.PI } as const;
+export function oddsAt(handicap: number): Odds {
+  return {
+    seekerField: (Math.PI / 3) * (1 + 2 * Math.min(1, handicap)),
+    spareDoor: 0.8 * Math.max(0, handicap - 1),
+  };
+}
 
 /** Ce que les règles savent d'un joueur, quel que soit son corps. */
 export interface Player extends Viewer {

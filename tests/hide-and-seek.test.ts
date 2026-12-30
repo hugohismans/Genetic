@@ -6,7 +6,7 @@ import { decodeWeights } from '../evolution/published-run.ts';
 import { STRATEGY_SIZES, Strategist, type Body } from '../evolution/strategist.ts';
 import { ARENA_HALF, buildWalls, createLayout, touching, type Box } from '../sim/arena.ts';
 import { Biped } from '../sim/biped.ts';
-import { CHASE, PREPARATION, Referee, type Player } from '../sim/hide-and-seek.ts';
+import { CHASE, oddsAt, PREPARATION, Referee, type Player } from '../sim/hide-and-seek.ts';
 import { initPhysics } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { createCrate, createWorld } from '../sim/simulation.ts';
@@ -135,7 +135,7 @@ describe('arbitre', () => {
 
 it('aucune arène ne contient de recoin fermé, ni rien qui se chevauche au départ', () => {
   for (let seed = 0; seed < 200; seed++) {
-    const { walls, tools: specs, hiders, seekers } = createLayout(new Rng(seed), 2);
+    const { walls, tools: specs, hiders, seekers } = createLayout(new Rng(seed), 2, (seed % 2) * 0.8);
     const tools = specs.map((spec) => new Tool(spec));
     expect(tools.filter((t) => t.kind === 'ramp')).toHaveLength(1);
     expect(tools.some((t) => t.kind === 'crate')).toBe(true);
@@ -165,6 +165,22 @@ it('aucune arène ne contient de recoin fermé, ni rien qui se chevauche au dép
   }
 });
 
+it("le handicap élargit le regard, puis ouvre une porte qu'aucune caisse ne peut boucher", () => {
+  expect(oddsAt(0)).toEqual({ seekerField: Math.PI / 3, spareDoor: 0 });
+  expect(oddsAt(1)).toEqual({ seekerField: Math.PI, spareDoor: 0 });
+  expect(oddsAt(2)).toEqual({ seekerField: Math.PI, spareDoor: 0.8 });
+  for (let seed = 0; seed < 50; seed++) {
+    const { walls, tools } = createLayout(new Rng(seed), 1, 1);
+    const cabin = walls.slice(4, 8);
+    // Deux côtés, chacun coupé en deux par sa porte.
+    expect(cabin.filter((w) => w.halfX < 0.1)).toHaveLength(2);
+    expect(cabin.filter((w) => w.halfZ < 0.1)).toHaveLength(2);
+    const [x, z] = [cabin[0]!.x, cabin[2]!.z];
+    const inside = tools.filter((t) => t.kind === 'crate' && t.x * Math.sign(x) > Math.abs(x) && t.z * Math.sign(z) > Math.abs(z));
+    expect(inside.length).toBeLessThanOrEqual(1);
+  }
+});
+
 it('le cerveau de la stratégie ne préfère ni la gauche ni la droite', () => {
   const body = (x: number, z: number, yaw: number): Body => {
     const eye = { x, y: 1.1, z };
@@ -191,7 +207,7 @@ it('le cerveau de la stratégie ne préfère ni la gauche ni la droite', () => {
 
 it('même graine, même partie', () => {
   const brains = { hider: weights(1), seeker: weights(2) };
-  const rules = { seed: 3, team: 2, seekerField: FIELD };
+  const rules = { seed: 3, team: 2, ...oddsAt(1.5) };
   expect(playSketch(rules, brains)).toEqual(playSketch(rules, brains));
   const file = JSON.parse(readFileSync('web/public/brains/legs.json', 'utf8'));
   const legs = { walk: decodeWeights(file.walk.weights), rise: decodeWeights(file.rise.weights) };

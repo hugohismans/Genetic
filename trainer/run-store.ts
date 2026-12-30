@@ -5,6 +5,7 @@
  *   runs/<nom>/champions/          génomes archivés, un fichier par génération retenue
  *   runs/<nom>/checkpoints/        états complets, pour reprendre ou bifurquer
  */
+import type { Odds } from '../sim/hide-and-seek.ts';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -43,15 +44,15 @@ export interface JournalLine {
   champion?: { score: number; success: number; fell: number; tracking: number };
   /** Cache-cache : note du champion contre celui d'en face, puis contre les anciens. */
   versus?: { now: number; old: number; won: number };
-  /** Cache-cache : largeur du regard du chercheur, en radians. */
-  field?: number;
+  /** Cache-cache : les règles d'équilibre du moment. */
+  odds?: Odds;
 }
 
 export interface Checkpoint {
   generation: number;
   lesson: number;
-  /** Cache-cache : largeur du regard du chercheur à la reprise. */
-  field?: number;
+  /** Cache-cache : le handicap à la reprise. */
+  handicap?: number;
   optimizer: OptimizerState;
 }
 

@@ -73,8 +73,9 @@ La barricade a été découverte par l'évolution. Personne ne la récompense : 
 hors de vue. Un cerveau neuf s'enferme déjà par hasard dans environ 13 % des parties à un contre un :
 c'est à ce chiffre qu'il faut comparer.
 
-Le jeu s'équilibre tout seul : quand un camp gagne trop souvent, l'entraînement élargit ou resserre un
-peu le regard du chercheur. La valeur trouvée est publiée et vaut pour toutes les parties du site.
+Le jeu s'équilibre tout seul : quand un camp gagne trop souvent, l'entraînement élargit ou resserre le
+regard du chercheur, puis ouvre plus ou moins souvent une seconde porte sans caisse pour la boucher.
+Les valeurs trouvées sont publiées et valent pour toutes les parties du site.
 
 Chaque espèce affronte le champion actuel de l'autre et son panthéon, les anciens champions.
 L'entraînement commence au brouillon (`evolution/sketch.ts`) : des pions remplacent les corps, avec

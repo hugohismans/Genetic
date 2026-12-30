@@ -1,6 +1,6 @@
 import { buildWalls, createLayout, type Layout } from '../sim/arena.ts';
 import type { Biped } from '../sim/biped.ts';
-import { Referee, type Role } from '../sim/hide-and-seek.ts';
+import { Referee, type Odds, type Role } from '../sim/hide-and-seek.ts';
 import type { RigidBody, World } from '../sim/rapier.ts';
 import { Rng } from '../sim/rng.ts';
 import { Scene } from '../sim/scene.ts';
@@ -20,12 +20,10 @@ export interface Brains {
 }
 
 /** Ce qui définit une partie, à part les cerveaux. */
-export interface MatchRules {
+export interface MatchRules extends Odds {
   seed: number;
   /** Joueurs par équipe. */
   team: number;
-  /** Largeur du regard des chercheurs, en radians. */
-  seekerField: number;
 }
 
 /** Les cacheurs gagnent s'ils sont restés invisibles au moins la moitié du temps. */
@@ -93,9 +91,9 @@ export class Match extends Scene {
   protected override readonly reachThrough = true;
   private readonly table: Table<Creature>;
 
-  constructor({ seed, team, seekerField }: MatchRules, brains: Brains, legs: LegWeights) {
+  constructor({ seed, team, seekerField, spareDoor }: MatchRules, brains: Brains, legs: LegWeights) {
     super();
-    this.layout = createLayout(new Rng(seed), team);
+    this.layout = createLayout(new Rng(seed), team, spareDoor);
     this.world = createWorld(true);
     buildWalls(this.world, this.layout.walls);
     this.tools = this.layout.tools.map((spec) => new Tool(spec));
@@ -148,12 +146,12 @@ const SKETCH_STEPS = 5;
 
 /** La même partie, avec des pions. */
 export function playSketch(
-  { seed, team, seekerField }: MatchRules,
+  { seed, team, seekerField, spareDoor }: MatchRules,
   brains: Brains,
   onTurn?: (table: Table<Pawn>, layout: Layout) => void,
 ): number {
   const rng = new Rng(seed);
-  const layout = createLayout(rng, team);
+  const layout = createLayout(rng, team, spareDoor);
   const tools = layout.tools.map((spec) => new Tool(spec));
   const players = gather(layout, brains, (place, role) => new Pawn(place, rng, role === 'seeker' ? seekerField : undefined));
   const pawns = players.map((p) => p.body);

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { DuelEpoch, PublishedDuel } from '../evolution/published-duel.ts';
-import type { Role } from '../sim/hide-and-seek.ts';
+import type { Odds, Role } from '../sim/hide-and-seek.ts';
 import type { DuelPool } from './duel-pool.ts';
 import { CHECK_SEED, ROLES } from './duel-session.ts';
 import type { RunStore } from './run-store.ts';
@@ -21,13 +21,13 @@ export function spread<T>(items: readonly T[], count: number): T[] {
  * Copie les champions vers le site. Tous passent le même examen, en vraie physique : les mêmes
  * arènes, contre un panel d'adversaires de toutes les époques. Les courbes sont donc comparables.
  */
-export async function publishDuel(stores: Record<Role, RunStore>, seekerField: number, pool: DuelPool): Promise<PublishedDuel> {
+export async function publishDuel(stores: Record<Role, RunStore>, odds: Odds, pool: DuelPool): Promise<PublishedDuel> {
   const all = { hider: stores.hider.champions(), seeker: stores.seeker.champions() };
   const common = all.hider.flatMap((h) => {
     const s = all.seeker.find((c) => c.generation === h.generation);
     return s ? [{ generation: h.generation, hider: h.weights, seeker: s.weights }] : [];
   });
-  const rules = { real: true, seekerField };
+  const rules = { real: true, odds };
   const shown = spread(common, EPOCHS);
   const panel = Array.from({ length: PANEL }, (_, i) => common[Math.round(((common.length - 1) * i) / (PANEL - 1))]!);
   const scores = {} as Record<Role, number[]>;
@@ -52,7 +52,7 @@ export async function publishDuel(stores: Record<Role, RunStore>, seekerField: n
     createdAt: config.createdAt,
     sizes: [...config.sizes],
     realFrom: config.sketch!,
-    seekerField,
+    odds,
     team: config.team!,
     epochs,
   };

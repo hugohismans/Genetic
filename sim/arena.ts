@@ -34,12 +34,13 @@ export interface Layout {
   seekers: Place[];
 }
 
-/** Tire une arène où chaque équipe a `team` joueurs. */
-export function createLayout(rng: Rng, team: number): Layout {
+/** Tire une arène où chaque équipe a `team` joueurs. `spareDoor` : chance d'une porte de plus, sans caisse. */
+export function createLayout(rng: Rng, team: number, spareDoor = 0): Layout {
   // La cabane se dessine dans le coin positif, puis on la retourne vers un coin au hasard.
   const inner = ARENA_HALF - rng.range(2.8, 3.6);
   const doorAt = () => rng.range(inner + 0.4 + DOOR / 2, ARENA_HALF - 0.4 - DOOR / 2);
-  const both = rng.next() < 0.2;
+  const spare = rng.next() < spareDoor;
+  const both = spare || rng.next() < 0.2;
   const first = rng.next() < 0.5;
   // Une porte dans le mur qui longe Z, dans celui qui longe X, ou dans les deux.
   const doorZ = both || first ? doorAt() : null;
@@ -77,11 +78,11 @@ export function createLayout(rng: Rng, team: number): Layout {
     }
     return false;
   };
-  // Une caisse par porte, dans la cabane, assez loin de l'ouverture pour laisser passer : c'est à eux de la fermer.
+  // Une caisse par porte, sauf la porte en trop, dans la cabane, assez loin de l'ouverture pour laisser passer : c'est à eux de la fermer.
   const behind = () => inner + WALL_HALF + CRATE.thick + rng.range(0.5, 1.4);
   const beside = (door: number) => door + rng.range(-0.3, 0.3);
-  if (doorZ !== null) drop('crate', 1, () => ({ x: behind(), z: beside(doorZ) }));
-  if (doorX !== null) drop('crate', 0, () => ({ x: beside(doorX), z: behind() }));
+  if (doorZ !== null && !(spare && first)) drop('crate', 1, () => ({ x: behind(), z: beside(doorZ) }));
+  if (doorX !== null && !(spare && !first)) drop('crate', 0, () => ({ x: beside(doorX), z: behind() }));
   const open = () => {
     const spot = { x: anywhere(), z: anywhere() };
     return outside(spot.x, spot.z) ? spot : { x: anywhere(), z: rng.range(-ARENA_HALF, inner) };

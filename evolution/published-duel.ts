@@ -1,3 +1,5 @@
+import type { Odds } from '../sim/hide-and-seek.ts';
+
 /** Ce que le site lit du cache-cache : les deux champions de chaque époque retenue. */
 export interface PublishedDuel {
   name: string;
@@ -5,8 +7,8 @@ export interface PublishedDuel {
   sizes: number[];
   /** Première génération entraînée en vraie physique. */
   realFrom: number;
-  /** Largeur du regard du chercheur, en radians, trouvée par l'entraînement pour équilibrer le jeu. */
-  seekerField: number;
+  /** Les règles trouvées par l'entraînement pour équilibrer le jeu. */
+  odds: Odds;
   /** Joueurs par équipe, au plus. */
   team: number;
   epochs: DuelEpoch[];
