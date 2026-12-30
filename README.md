@@ -5,7 +5,7 @@ jouer à cache-cache. Aucun comportement stratégique n'est scripté.
 
 En ligne : https://hugohismans.github.io/Genetic/
 
-**État : étape 4 en cours, le cache-cache à 1 contre 1.** Le site simule de vraies parties en direct :
+**État : étape 5 en cours, caisses, rampe et verrous, à 1 contre 1 ou 2 contre 2.** Le site simule de vraies parties en direct :
 on peut attraper les joueurs, voir leurs regards et leurs cerveaux, et remonter leur histoire. L'onglet
 « Marche » garde l'apprentissage des jambes.
 
@@ -59,10 +59,19 @@ npm run duel                                               # cacheurs et cherche
 npm run duel -- --name essai --sketch 500 --generations 600
 ```
 
-Une partie : 8 s où le chercheur compte, aveugle et immobile, puis 22 s de recherche. Le cacheur
+Une partie : 12 s où le chercheur compte, aveugle et immobile, puis 36 s de recherche. Le cacheur
 marque quand il n'est pas vu, le chercheur quand il le voit : dans son champ de vision, à portée,
 sans obstacle entre les deux. L'arène est tirée au sort à chaque partie. Le cacheur gagne s'il est
 resté invisible au moins la moitié du temps.
+
+L'arène contient une cabane, des caisses qui peuvent en boucher la porte et une rampe d'où l'on voit
+par-dessus les murs. Chacun peut les pousser. Un verrou se ferme en tenant une seconde un outil
+immobile, et seule l'équipe qui l'a fermé peut le rouvrir. `--team 2`, par défaut, alterne un contre
+un et deux contre deux ; `--team 1` ne joue qu'à un contre un.
+
+La barricade a été découverte par l'évolution. Personne ne la récompense : seul compte le temps passé
+hors de vue. Un cerveau neuf s'enferme déjà par hasard dans environ 13 % des parties à un contre un :
+c'est à ce chiffre qu'il faut comparer.
 
 Le jeu s'équilibre tout seul : quand un camp gagne trop souvent, l'entraînement élargit ou resserre un
 peu le regard du chercheur. La valeur trouvée est publiée et vaut pour toutes les parties du site.
